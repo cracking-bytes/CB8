@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "CB8 Focus",
+  "version": "0.1.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsX8Cy8xyj3gjd0iLGdFbInJwrVhgeeR1z/QaTdVMDGlELZehTX4VjNBAEcx8cbyrBQ9gayeToIjOeBvADyfd/RaSbDPiuxtOnAYIHPeQxVacw1ObDWkNcfEuT9T6bGIcbJGs4MYLWVHZAPdEpnSx/0qjwIRSJ3oCqYjDipCxmZ2hqHdDER4TPHvr04h9ZGd302ndotqoZLOniPbrTze5gEbqb7ioWFZSjMqHedDKQqChkeBPhuZfMERI+c+VE96g88NQaOW+f/dBYpv9124MtjJ9hvttUv5ncm81o+shwt4ROaTQEyLemVzoBk5fmFYxglbD7pUMtHCnMXxUtl6AdwIDAQAB",
+  "permissions": ["tabs", "storage", "nativeMessaging", "alarms"],
+  "background": {"service_worker": "worker.js"},
+  "action": {"default_popup": "popup.html"}
+}

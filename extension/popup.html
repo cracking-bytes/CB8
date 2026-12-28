@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CB8 Focus</title>
+<style>
+body{width:280px;padding:18px;background:#122431;color:#f2f7ff;font:14px/1.45 system-ui}
+h1{font-size:21px;margin:0} #state{color:#55ebdb;margin:6px 0 20px}
+textarea,button{box-sizing:border-box;width:100%;border-radius:8px;padding:10px;border:0;margin:6px 0}
+textarea{background:#213949;color:white;resize:vertical}button{background:#64ead9;color:#142431;font-weight:bold;cursor:pointer}
+a{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#9ddaff}
+small{display:block;color:#c6d4de}#clear{background:#253c4d;color:white}
+</style>
+<h1>CB8 Focus</h1><div id="state"></div>
+<label>Distracting domains<textarea id="sites" rows="4" placeholder="reddit.com&#10;example.org"></textarea></label>
+<small>During focus, CB8 closes matching tabs, including existing tabs and subdomains. Pinned tabs stay open. Unsaved edits may be lost.</small>
+<button id="save">Save domains</button><div id="result"></div>
+<h3>Recently closed</h3>
+<small>Up to 50 links saved locally. Stop focus before reopening.</small>
+<div id="links"></div><button id="clear">Clear history</button>
+<script src="rules.js"></script><script src="popup.js"></script>

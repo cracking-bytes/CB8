@@ -1,0 +1,7 @@
+# Session length in minutes
+minutes=25
+# Exact X11 WM_CLASS names separated by spaces, for example
+# apps=discord Spotify
+apps=
+# minimize or close (requests normal window closure)
+action=minimize
