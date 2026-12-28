@@ -2,6 +2,8 @@
 /byte
 /cb8
 /pixels.h
+/fur.h
+/test_motion
 /focus.conf
 *.focus
 *.o
@@ -56,3 +58,4 @@ browser-profile/
 /assets/mochi-*.png
 /assets/byte.png
 /assets/byte-64.png
+/preview.gif

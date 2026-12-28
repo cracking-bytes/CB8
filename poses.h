@@ -1,144 +1,228 @@
-// The face is sampled on a rounded surface. Yaw moves the eyes more than
-// the outline. Roll pivots the skull and the antenna around the neck.
-static int phase,stepping,scared,tick,canopy;
-static long blink_at,blink_end,idle_until;
-static float gaze,velocity,fall_y;
-static int rescue,flight_x,flight_y;
-static long launch;
-static int ground(void){return bottom>4?bottom-4:0;}
-static float wave(void){return sinf(tick*.55f);}
+#include "renderer.h"
 
-static void ink(int a,int b,unsigned color){
-    if(a<0||a>=W||b<0||b>=H)return;
-    unsigned char *p=walking[b][a];
-    p[0]=color>>16;p[1]=color>>8;p[2]=color;p[3]=255;
+// All actions share these joints. Transitions interpolate joint targets before
+// drawing so there is only ever one head, body and set of paws on screen.
+typedef struct {
+    Point skull,hips,chest,feet[2],knees[2],hands[2],elbows[2];
+    float yaw,roll,pitch,closed,smile,fear,lean,crouch,flame,heart,zzz;
+} Pose;
+static Pose shown,source;
+static State after_landing=PARK;
+static int has_pose,scared,flight_x,flight_y,rescue;
+static long transition,blend_ms,blink_at,idle_until,action_at,last_frame;
+static float gait,speed,gaze,look_y,turn,drag_swing,antenna,antenna_v;
+static float fall_y,velocity,drift_x,opening,hop_height;
+static int ground(void){return bottom>4?bottom-4:0;}
+static float pulse(float t,float start,float end,float edge){
+    return ease((t-start)/edge)*ease((end-t)/edge);
 }
-static void head(float roll,float yaw,int bob,int blink,int afraid){
-    float c=cosf(roll),s=sinf(roll);
-    for(int j=0;j<90;j++)for(int i=0;i<W;i++){
-        float u=i-(mode==PLAY?29:37),v=j-43-bob;
-        if(v<-25)u+=.13f*(-25-v)*sinf(tick*.55f-.9f);
-        float px=37+c*u+s*v,py=43-s*u+c*v;
-        if(py<0 || py>56 || px<1 || px>77)continue;
-        float nx=(px-37)/27,ny=(py-34)/23;
-        float depth=1-nx*nx-ny*ny;
-        int a=lroundf(px-yaw*10*fmaxf(0,depth)),b=lroundf(py);
-        if(a<0||a>=W)continue;
-        const unsigned char *p=rgba+4*(b*W+a);
-        if(p[3]<115 || (b>34 && p[2]>p[0]))continue;
-        int ex=a-(a<36?25:46),ey=b-(a<36?34:32);
-        if(blink && ex*ex+ey*ey<=30){
-            p=rgba+4*((b+9)*W+a);
-            if(abs(ex)<=4 && ey==1-ex*ex/10){
-                ink(i,j,0x44291e);continue;
-            }
-        }
-        if(afraid && (a-35)*(a-35)*2+(b-38)*(b-38)<=10){
-            ink(i,j,b>=40?0xff8891:0x321921);continue;
-        }
-        if(mode==HOP && abs(a-35)<=3 && b>=36 && b<=39){
-            ink(i,j,b==38-(a-35)*(a-35)/4?0x39281d:0xefcc8a);continue;
-        }
-        memcpy(walking[j][i],p,4);
+static void blend_pose(Pose *p,float f){
+    if(f>=1)return;
+#define BLEND_POS(field) p->field=between(source.field,p->field,f)
+#define BLEND_VALUE(field) p->field=mix(source.field,p->field,f)
+    BLEND_POS(skull);BLEND_POS(hips);BLEND_POS(chest);
+    for(int k=0;k<2;k++){
+        BLEND_POS(feet[k]);BLEND_POS(knees[k]);BLEND_POS(hands[k]);BLEND_POS(elbows[k]);
     }
+    BLEND_VALUE(yaw);BLEND_VALUE(roll);BLEND_VALUE(pitch);
+    BLEND_VALUE(closed);BLEND_VALUE(smile);BLEND_VALUE(fear);
+    BLEND_VALUE(lean);BLEND_VALUE(crouch);BLEND_VALUE(flame);
+    BLEND_VALUE(heart);BLEND_VALUE(zzz);
+#undef BLEND_POS
+#undef BLEND_VALUE
 }
-static void rocket(int side){
-    int a=40+side*15;
-    oval(a,65,6,12,.6f,0);
-    for(int j=-9;j<=10;j++)for(int i=-4;i<=4;i++){
-        unsigned color=abs(j)==6?0x55ffff:i<0?0x57728a:0x304259;
-        ink(a+i,65+j,color);
-    }
-    int len=10+(tick*7+side*3+5)%9;
-    for(int j=0;j<len;j++)for(int i=-5;i<=5;i++){
-        if(abs(i)*len<=5*(len-j))
-            ink(a+i,76+j,abs(i)*len<2*(len-j)?0xfff9bc:j<7?0xffb139:0xff6331);
-    }
+static void transition_from_here(long t,int ms){
+    source=shown;transition=t;blend_ms=has_pose?ms:0;
 }
-// A low diagonal trot. Opposite paws travel together, with a brief
-// suspension between contacts. At rest the paws remain planted as he looks up.
-static void trot(int blink){
-    int bounce=stepping?phase%4==2?4:phase%4==0?0:2:0;
-    for(int near=0;near<=1;near++){
-        if(near){
-            oval(51,69-bounce,22,13,1.12f,0);
-            oval(61,66-bounce,12,12,1,0);
-        }
-        for(int rear=0;rear<=1;rear++){
-            int k=(phase+4*(near^rear))%8;
-            float angle=k*.785398f;
-            int joint=(rear?61:35)+(near?3:-3);
-            float paw=joint+(stepping?8*cosf(angle):0);
-            float up=stepping?fmaxf(0,8*sinf(angle)):0;
-            limb(joint,69-bounce,joint+(rear?5:-5),80-up,paw,90-up,5.6f,near?1.14f:.66f);
-        }
-    }
-    float look=stepping?-.6f:.95f*sinf(tick*.17f);
-    int dip=stepping?17-bounce:18+roundf(4*wave());
-    head(.12f+.23f*look,look,dip,blink,0);
+static void enter(State state,long t,int ms){
+    transition_from_here(t,ms);
+    mode=state;action_at=t;next=t;
 }
-static void pose(long t){
-    float w=wave();
-    int blink=t<blink_end;
-    int panic=(drag && moved && scared)||mode==FALL;
-    int held=drag && moved;
-    if(mode==PLAY && !held){
-        memset(walking,0,sizeof walking);
-        trot(blink);
-        return;
-    }
-    if(stepping && !held){
-        walk_frame(phase);
-        head(.075f*sinf(phase*.7854f),-.62f+.13f*w,phase%4==2?-1:phase%4==0?1:0,blink,0);
-        return;
-    }
-    memset(walking,0,sizeof walking);
-    int nap=mode==REST && !held,land=mode==LAND && !held;
+static Pose target_pose(long t){
+    float sec=(t%600000)*.001f,age=(t-action_at)*.001f;
+    float breath=sinf(sec*2.55f),sway=sinf(sec*1.7f);
+    float cycle=fmodf(age,16);
+    float wave=pulse(cycle,1.3f,3,.33f),stretch=pulse(cycle,6.2f,8,.48f);
+    float scratch=pulse(cycle,11,12.8f,.33f);
+    int held=drag && moved,nap=mode==REST,play=mode==PLAY;
+    int idle=!held && (mode==PARK || (mode==ROAM && t<idle_until));
     int fly=mode==JET || mode==BOOST;
-    int bob=nap?12+(int)roundf(w):land?step<3?6:2:panic?(tick%2)*2:1+(int)roundf(w);
-    int top=54+bob;
-    float tilt=.12f+.08f*w;
-    if(nap)tilt=-.34f;
-    if(panic)tilt=.16f*sinf(tick*1.9f);
-    if(mode==CHUTE)tilt=.16f*w;
-    if(fly)tilt=-.14f;
-    if(mode==HOP)tilt=.2f*w;
-    for(int side=-1;side<=1;side+=2){
-        float kick=side*w;
-        float foot=40+side*9,heel=90;
-        if(nap || land){foot+=side*6;heel=89;}
-        if(held || mode==FALL || mode==CHUTE || fly || mode==HOP){
-            foot+=side*4+w*5;heel=85+kick*5;
-            if(panic){foot+=side*5;heel=81+side*8*sinf(tick*1.7f);}
-        }
-        limb(40+side*6,top+19,foot,heel-7,foot,heel,6,1);
-        if(fly)rocket(side);
+    float run=play?unit(speed/115):0,walk=mode==ROAM?unit(speed/45):0;
+    float stride=walk+run;
+    float beat=sinf(2*PI*gait),bounce=beat*beat;
+    float squish=mode==LAND?6*pulse(age,0,.28f,.085f):0;
+    float joy=mode==HOP?pulse(age,.025f,.65f,.14f):0;
+    if(mode==HOP)squish=4*pulse(age,0,.16f,.075f)+3*pulse(age,.45f,.63f,.075f);
+    if(walk>0){
+        breath=mix(breath,cosf(4*PI*gait),walk);
+        sway=mix(sway,beat,walk);
     }
-    oval(40,top+10,10,14,1,0);
-    oval(40,top+15,12,nap?10:13,1.16f,0);
-    oval(40,top+8,3,3,1,1);oval(40,top+8,2,2,1,0);
-    oval(40,top+6,.85f,2,1,1);
-    head(tilt,panic?0:gaze,bob,nap||land||(!panic&&blink),panic);
-    for(int side=-1;side<=1;side+=2){
-        float hand=40+side*(17+2*w),height=top+17,elbow=top+10;
-        if(held){hand+=side*4;height+=side*w*5;}
-        if(panic || mode==HOP || mode==CHUTE){
-            hand=40+side*29;height=48+side*w*(panic?11:3);elbow=63;
-        }else if(fly){hand=40+side*25;height=61+side*w*4;}
-        else if(nap){hand=40+side*4;height=top+16;}
-        else if(!held && !stepping && tick%80<10 && side==1 && !land){
-            hand=68+4*w;height=49+5*w;
-        }
-        limb(40+side*8,top+5,40+side*19,elbow,hand,height,4.6f,1.1f);
+    float lower=nap?12:play?16-4*run*bounce:squish;
+    float bob=lower+breath*.86f-2.55f*walk*bounce;
+    if(idle)bob-=stretch*3;
+    if(mode==JET)bob+=3*pulse(age,0,.21f,.10f);
+    if(held)bob=1.5f*sinf(sec*5);
+    Pose p={0};
+    p.crouch=play;
+    p.lean=turn*stride;
+    p.skull=pt(40+turn*(play?10:3.4f*walk),34+bob);
+    p.hips=pt(40-(play?turn*18:0),70+lower*.65f-(play?13:0)-2*walk*bounce);
+    p.chest=pt(40+turn*(play?7:2*walk),56+bob);
+    p.yaw=idle?gaze:turn*(mode==ROAM?.76f:0);
+    if(mode==ROAM && !idle)p.yaw+=.06f*sinf(PI*2*gait);
+    p.roll=.045f*sway+.073f*beat*stride;
+    p.pitch=idle?look_y:0;
+    p.closed=pulse((t-blink_at)*.001f,0,.168f,.074f);
+    if(idle){
+        p.roll+=.19f*gaze+.16f*wave-.19f*scratch;
+        p.smile=wave;p.closed=fmaxf(p.closed,stretch);
+        p.skull.x+=sway+gaze*1.7f;
     }
     if(nap){
-        for(int k=0;k<2;k++){
-            int a=60+k*8,b=26-10*k-(tick%5);
-            for(int n=0;n<6;n++){ink(a+n,b,0xafffff);ink(a+n,b+5,0xafffff);ink(a+5-n,b+n,0xafffff);}
+        p.roll=-.32f+.035f*breath;p.closed=1;p.zzz=1;
+        p.skull.x-=3;p.pitch=1.9f;
+    }
+    if(play){
+        p.pitch=-1.5f+1.8f*run;
+        p.yaw=mix(gaze,turn*1.05f,run);
+        p.roll+=.16f*(1-run)*sway;
+        p.skull.y+=2*(1-run)*breath;p.smile=.8f;
+    }
+    if(held || mode==FALL){
+        p.fear=held?(scared?1:0):rescue?1:.36f;
+        p.roll=drag_swing*.28f+p.fear*.13f*sinf(sec*17);
+        p.pitch=2.3f;p.hips.x+=drag_swing*9;p.skull.y-=2;
+        if(p.fear>.5f)p.closed=0;
+    }
+    if(mode==CHUTE){p.roll=.14f*sinf(age*4);p.pitch=1;p.smile=.7f;}
+    if(fly){
+        p.flame=1;p.roll=mode==JET?direction*.19f:0;
+        p.yaw=mode==JET?direction*.78f:0;p.pitch=-1;p.smile=1;
+    }
+    if(mode==LAND)p.closed=fmaxf(p.closed,pulse(age,0,.24f,.06f));
+    if(mode==HOP){p.smile=1;p.heart=joy;p.roll=-.18f*joy;}
+    for(int k=0;k<2;k++){
+        float side=k?1:-1,sw=side*sinf(sec*5.6f);
+        float phase=fmodf(gait+.5f*k,1);
+        // A stance takes half a cycle. During it the paw moves exactly
+        // opposite to the window. Swing returns it on a lifted arc.
+        float reach=phase<.5f?1-4*phase:-cosf(2*PI*(phase-.5f));
+        float lift=phase<.5f?0:sinf((phase-.5f)*2*PI);
+        float step=turn*reach*stride*(play?10:8);
+        float foot=side*(9-6*stride)+step;
+        p.feet[k]=offset(p.hips,foot,90-p.hips.y-lift*stride*8);
+        p.hands[k]=pt(40+side*(17-10*walk)+1.5f*sway-1.55f*step,
+                      74+bob-5*walk*fabsf(reach));
+        if(play){
+            p.feet[k].x=p.hips.x+side*3+step;
+            p.hands[k]=pt(p.chest.x+side*3-step,90-(phase<.5f?sinf(2*PI*phase)*8*run:0));
+        }else if(idle){
+            float greet=k?wave:0,itch=k?0:scratch;
+            p.hands[k]=between(p.hands[k],pt(72+4*sinf(age*14),43+4*cosf(age*14)),greet);
+            p.hands[k]=between(p.hands[k],pt(16+2*sinf(age*19),39+3*sinf(age*18)),itch);
+            p.hands[k]=between(p.hands[k],pt(40+32*side,37),stretch);
+        }else if(nap){
+            p.feet[k]=pt(40+side*15,90);p.hands[k]=pt(40+side*4,81+breath);
+        }else if(held || mode==FALL){
+            float flail=side*sinf(sec*16);
+            p.hands[k]=pt(40+side*(21+8*p.fear)+drag_swing*6,
+                          72+sw*4-p.fear*(23+flail*10));
+            p.feet[k]=pt(p.hips.x+side*(10+5*p.fear)+drag_swing*6,
+                         86+sw*3-p.fear*(5+flail*7));
+        }else if(fly || mode==CHUTE){
+            p.hands[k]=pt(40+side*(fly?26:29),fly?61+sw*4:49);
+            p.feet[k]=pt(40+side*(fly?6:11)+3*sway,84+sw*4);
+        }else if(mode==HOP){
+            p.hands[k]=between(p.hands[k],pt(40+side*30,44+side*4),joy);
+            p.feet[k]=offset(p.feet[k],side*6*joy,-joy*(6+side*3));
+        }else if(mode==LAND)p.feet[k].x+=side*squish;
+        p.knees[k]=offset(between(p.hips,p.feet[k],.56f),
+            side*(4-3*stride)+turn*lift*stride*5+side*squish*.6f,0);
+        p.elbows[k]=offset(between(p.chest,p.hands[k],.57f),
+            side*(play?2:6)-turn*walk*3,play?0:3);
+    }
+    return p;
+}
+static void parachute(Pose *p,float age){
+    float f=opening;
+    if(f<=0)return;
+    float radius=37*f,center=40+2*sinf(age*4),rim=2-17*f;
+    for(int k=0;k<4;k++){
+        Point anchor=pt(center+radius*(k-1.5f)/1.5f,rim-1);
+        line(anchor,p->hands[k/2],.56f,0xe4f4e6);
+    }
+    for(int i=ix(center-radius);i<=ix(center+radius);i++){
+        float u=(px(i)-center)/radius;
+        if(fabsf(u)>1)continue;
+        float dome=sqrtf(1-u*u),top=rim-25*f*dome;
+        float sector=(u+1)*3;
+        float low=rim-3*f*fabsf(cosf(sector*PI));
+        for(int j=iy(top);j<=iy(low);j++){
+            float v=(py(j)-top)/(1+low-top);
+            float panel=sector+.18f*u*(1-v);
+            float satin=.82f+.22f*fabsf(sinf(panel*PI))+.17f*(1-v);
+            Color c=(int)panel%2?0xff7963:0x17c9c8;
+            buffer[j][i]=(j==iy(top)||j==iy(low))?0xffedce:shade(c,satin);
         }
     }
-    if(panic){
-        for(int j=0;j<9;j++)for(int i=-1;i<=1;i++)
-            if(j!=6)ink(69+i,15+j,0xff7356);
+}
+static void rocket(Point engine,float age,float power){
+    if(power<.01f)return;
+    float length=(13+3*sinf(age*42+engine.x))*power;
+    Point nozzle=offset(engine,0,9);
+    bar(nozzle,offset(nozzle,0,length),4*power,.3f,0xff6233,0);
+    bar(nozzle,offset(nozzle,0,length*.76f),3*power,.3f,0xffb139,0);
+    bar(nozzle,offset(nozzle,0,length*.48f),2*power,.3f,0xfffac9,0);
+    bar(offset(engine,0,-7),offset(engine,0,6),5.2f,5,0x46596e,1);
+    for(int k=-1;k<=1;k+=2)
+        line(offset(engine,-4,k*5),offset(engine,4,k*5),.85f,0x58faff);
+}
+static void render(long t){
+    float age=(t-action_at)*.001f;
+    Pose p=target_pose(t);
+    if(blend_ms)blend_pose(&p,ease((float)(t-transition)/blend_ms));
+    shown=p;has_pose=1;
+    memset(buffer,0,sizeof buffer);
+    Color led=deadline?0xc5a5ff:p.fear>.6f?0xff7356:mode==REST?0x779696:
+              mode==HOP?0xff9eb8:0x55ffff;
+    if(mode==CHUTE)parachute(&p,age);
+    int far=p.lean>0?1:0;
+    for(int n=0;n<2;n++){
+        int k=n?1-far:far;
+        float side=k?1:-1;
+        Color material=n?0x216970:0x17515a;
+        if(n){
+            bar(p.chest,p.hips,9,12,0x226970,1);
+            if(p.crouch<.68f)
+                power_icon(offset(p.chest,6*p.lean,7),3.5f,led);
+        }
+        rocket(offset(p.hips,side*15,-5),age,p.flame);
+        limb(offset(p.hips,side*5,4),p.knees[k],p.feet[k],5.9f,material,led);
+        limb(offset(p.chest,side*7,3),p.elbows[k],p.hands[k],4.75f,material,led);
+    }
+    float flex=antenna;
+    if(mode==ROAM)flex=mix(flex,turn*2.2f+1.5f*sinf(2*PI*gait-.8f),unit(speed/50));
+    face(p.skull,p.yaw,p.roll,p.pitch,p.closed,p.smile,p.fear,flex,led);
+    // Let raised forearms overlap the cheek. The shoulder stays behind it.
+    if(p.crouch<.2f)for(int k=0;k<2;k++){
+        if(p.hands[k].y<54){
+            Point start=between(p.elbows[k],p.hands[k],.15f);
+            limb(start,between(start,p.hands[k],.44f),p.hands[k],3.6f,0x216970,led);
+        }
+    }
+    if(p.heart>.1f){
+        Point h=pt(68,27-23*age);
+        for(int k=-1;k<=1;k+=2)
+            bar(offset(h,k*2*p.heart,0),offset(h,0,5*p.heart),2.8f*p.heart,.6f,0xff6592,0);
+    }
+    if(p.zzz>.1f)for(int k=0;k<2;k++){
+        Point z=pt(59+9*k+1.4f*sinf(age*2+k),31-10*k-fmodf(age*5,8));
+        line(z,offset(z,5,0),.79f,0xafffff);
+        line(offset(z,5,0),offset(z,0,6),.79f,0xafffff);
+        line(offset(z,0,6),offset(z,5,6),.79f,0xafffff);
+    }
+    if(p.fear>.65f){
+        line(pt(71,13),pt(71,19),1.25f,0xff7356);
+        egg(pt(71,22),1.25f,1.25f,0xff7356,0);
     }
 }

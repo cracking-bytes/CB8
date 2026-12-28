@@ -17,11 +17,11 @@ cp -n focus.example focus.conf
 ./byte
 ```
 
-The native executable keeps the name `byte` for compatibility with the browser bridge. It embeds the 80 × 96 sprite and runs without a browser or Python. The initial KDE X11 build used about 3.1 MiB of resident memory in one local measurement, excluding the optional browser and bridge.
+The native executable keeps the name `byte` for compatibility with the browser bridge. It draws an 80 × 96 mascot and runs without a browser or Python. The optional Brave integration runs separately.
 
 ## Controls
 
-Click for a happy hop. Right-click for roaming, corner parking, a 15-second cursor chase, nap, focus, jetpack flight or quit. Parked CB8 breathes, blinks, waves and turns toward nearby cursor movement. During chase he drops to all fours. Nap dims the lights and closes his eyes. Focus turns the lights purple. Reopen the menu to see the countdown or end early.
+Click for a happy hop and a floating heart. Right-click for roaming, corner parking, a 15-second cursor chase, nap, focus, jetpack flight or quit. Parked CB8 breathes, blinks, waves, stretches, scratches his cheek and turns toward nearby cursor movement. During chase he drops to all fours. Nap dims the lights and closes his eyes. Focus turns the lights purple. Reopen the menu to see the countdown or end early.
 
 Drag CB8 to pick him up. His feet dangle and he starts flailing at 150 pixels above the work area floor. Release him to land and stay there, or catch him during descent by dragging again.
 
@@ -32,6 +32,12 @@ Drag CB8 to pick him up. His feet dangle and he starts flailing at 150 pixels ab
 | 230 px or higher | Parachute opens after a brief free fall |
 
 Select **Jetpack flight** for a powered arc across the desktop. Choose **Roam** to resume walking after landing.
+
+## Animation
+
+The same joints drive walking, chasing, being held and landing. Stride phase follows distance traveled. The head, eyes and antenna move independently. The fur texture comes from the back view of the character sheet above.
+
+The renderer draws four samples per output pixel and uses alpha transparency on composited X11 desktops. It falls back to a shaped window on displays without a compositor. Active movement targets about 30 frames per second. Resting poses update less often. Steady walking reuses up to 32 frames for the current direction, about 1 MiB of X server pixmaps in addition to app memory.
 
 ## Focus setup
 
@@ -49,7 +55,7 @@ To remove, quit CB8, remove CB8 Focus in Brave and delete the local.byte.focus.j
 
 ## Tests
 
-Run `make test` with Node, Python 3, Xvfb, xwininfo and libXtst. Browser API tests use mocks. Desktop tests use an isolated X server and runtime directory.
+Run `make test` with Node, Python 3, Xvfb, xwininfo and libXtst. The C tests check planted feet, turns, blinking, sleep transitions and drop thresholds without a display. Browser API tests use mocks. Desktop tests use an isolated X server and runtime directory.
 
 ## Privacy
 
