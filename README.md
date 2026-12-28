@@ -21,7 +21,17 @@ The native executable keeps the name `byte` for compatibility with the browser b
 
 ## Controls
 
-Click to make CB8 hop. Drag to park anywhere. Right-click for roaming, corner parking, a 15-second cursor chase, nap, focus or quit. Nap dims the lights. Focus turns them purple. Reopen the menu to see the countdown or end early. Roaming uses an eight-frame walk. Cursor chase uses a faster stride with higher knee lifts.
+Click for a happy hop. Right-click for roaming, corner parking, a 15-second cursor chase, nap, focus, jetpack flight or quit. Parked CB8 breathes, blinks, waves and turns toward nearby cursor movement. During chase he drops to all fours. Nap dims the lights and closes his eyes. Focus turns the lights purple. Reopen the menu to see the countdown or end early.
+
+Drag CB8 to pick him up. His feet dangle and he starts flailing at 150 pixels above the work area floor. Release him to land and stay there, or catch him during descent by dragging again.
+
+| Release height | Reaction |
+| --- | --- |
+| Below 85 px | Short drop and rebound, or park directly at floor level |
+| 85–229 px | Jetpack brakes the fall |
+| 230 px or higher | Parachute opens after a brief free fall |
+
+Select **Jetpack flight** for a powered arc across the desktop. Choose **Roam** to resume walking after landing.
 
 ## Focus setup
 

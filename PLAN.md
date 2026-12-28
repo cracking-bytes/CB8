@@ -6,4 +6,4 @@
 4. Connect Brave through a local native messaging host. Require explicit site selection, preserve closed links locally and exempt pinned tabs.
 5. Test under an isolated display, measure idle memory and launch on KDE. Verify browser logic separately from live browser authorization.
 
-Future work includes idle animations, additional personalities, rewards, room, scheduled profiles and Wayland support.
+Future work includes additional personalities, rewards, room, scheduled profiles and Wayland support.

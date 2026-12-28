@@ -28,17 +28,17 @@ static void limb(float x0,float y0,float x1,float y1,float x2,float y2,float siz
     float a=.04f*x0+.32f*x1+.64f*x2,b=.04f*y0+.32f*y1+.64f*y2;
     oval(a,b,size*.54f,.88f,1,1);
 }
-static void walk_frame(int phase,int running){
+static void walk_frame(int phase){
     memset(walking,0,sizeof walking);
     // The planted foot moves back four pixels per tick, cancelling travel.
     static const int stride[]={-8,-4,0,4,8,5,0,-5};
     static const int lift[]={0,0,0,0,0,4,7,4};
     int bob=phase%4==2?2:phase%4==0?0:1;
-    int hip=39+(running?3:0),top=55-bob;
+    int hip=39,top=55-bob;
     for(int near=0;near<=1;near++){
         int k=(phase+near*4)%8;
-        float swing=stride[k]*(running?1.42f:1.f);
-        float raised=lift[k]*(running?1.42f:1.f);
+        float swing=stride[k];
+        float raised=lift[k];
         float side=near?1:-1,light=near?1.15f:.65f;
         if(near){
             oval(hip-2,top+11,10,16,1,0);
@@ -54,12 +54,5 @@ static void walk_frame(int phase,int running){
         float shoulder=hip-2+side*5;
         limb(shoulder,top+3,shoulder+side*5-swing*.4f,top+15,
              shoulder-swing*1.55f+side*3,top+19-fabsf(swing)*.65f,4.7f,light);
-    }
-    // Reuse the original fur and antenna at native resolution.
-    for(int j=0;j<57;j++)for(int i=0;i<W;i++){
-        const unsigned char *p=rgba+4*(j*W+i);
-        if(p[3]<115 || (j>34 && p[2]>p[0]))continue;
-        int u=i-(running?3:0),v=j+1-bob;
-        if(u>=0 && v>=0)memcpy(walking[v][u],p,4);
     }
 }

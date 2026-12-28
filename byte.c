@@ -12,7 +12,7 @@
 #include <time.h>
 #include <signal.h>
 
-enum { W=80,H=96,MW=204,ROW=29,ROWS=7 };
+enum { W=80,H=96,MW=204,ROW=29,ROWS=8 };
 static const unsigned char rgba[]={
 #include "pixels.h"
 };
@@ -23,7 +23,7 @@ static int x,y,right,bottom,mx,my,drag,dx,dy,moved,open_menu;
 static int minutes=25,close_apps,fd;
 static char apps[512];
 static long deadline,next,play_end,guard,menu_tick;
-static enum { PARK,ROAM,PLAY,REST,HOP } mode=ROAM,prior;
+static enum { PARK,ROAM,PLAY,REST,HOP,FALL,CHUTE,JET,BOOST,LAND } mode=ROAM,prior;
 static int direction=-1,base,step;
 static volatile sig_atomic_t stop;
 
@@ -109,32 +109,59 @@ static void enforce(void){
     }
     XFree(list);
 }
+#include "walk.h"
+#include "poses.h"
 static void place(int a,int b){
     x=limit(a,right); y=limit(b,bottom);
-    XMoveWindow(d,pet,x,y);
+    XMoveWindow(d,pet,x,y-canopy);
 }
-#include "walk.h"
-static int phase,stepping;
 static void sprite(void){
-    if(stepping)walk_frame(phase,mode==PLAY);
-    Pixmap pic=XCreatePixmap(d,root,W,H,DefaultDepth(d,DefaultScreen(d)));
-    unsigned char mask[H*10]={0};
-    XImage *im=XCreateImage(d,DefaultVisual(d,DefaultScreen(d)),DefaultDepth(d,DefaultScreen(d)),ZPixmap,0,calloc(W*H,4),W,H,32,0);
+    pose(now());
+    int extra=mode==CHUTE?44:0;
+    if(extra!=canopy){
+        canopy=extra;
+        XMoveResizeWindow(d,pet,x,y-canopy,W,H+canopy);
+    }
+    int height=H+canopy;
+    Pixmap pic=XCreatePixmap(d,root,W,height,DefaultDepth(d,DefaultScreen(d)));
+    unsigned char mask[(H+44)*10]={0};
+    XImage *im=XCreateImage(d,DefaultVisual(d,DefaultScreen(d)),DefaultDepth(d,DefaultScreen(d)),ZPixmap,0,calloc(W*height,4),W,height,32,0);
     for(int j=0;j<H;j++)for(int i=0;i<W;i++){
         int col=direction>0?W-1-i:i;
-        const unsigned char *p=stepping?walking[j][col]:rgba+4*(j*W+col);
+        const unsigned char *p=walking[j][col];
         if(p[3]<115)continue;
-        mask[j*10+i/8]|=1<<(i%8);
+        mask[(j+canopy)*10+i/8]|=1<<(i%8);
         unsigned c=p[0]*65536+p[1]*256+p[2];
-        if(p[2]>140 && p[1]>p[0]+30){
+        if(c!=0xafffff && p[2]>140 && p[1]>p[0]+30){
             if(deadline)c=0xb28aff;
             else if(mode==REST)c=0x617d85;
             else if(mode==HOP)c=0xff86b4;
         }
-        XPutPixel(im,i,j,c);
+        XPutPixel(im,i,j+canopy,c);
     }
-    XPutImage(d,pic,gc,im,0,0,0,0,W,H); XDestroyImage(im);
-    Pixmap shape=XCreateBitmapFromData(d,root,(char*)mask,W,H);
+    if(canopy){
+        // Scalloped alternating fabric panels with four suspension lines.
+        for(int i=1;i<W-1;i++){
+            float u=(i-40)/39.f;
+            int rim=29-(int)(4*fabsf(sinf(i*.15708f)));
+            int crown=28-(int)(26*sqrtf(1-u*u));
+            for(int j=crown;j<=rim;j++){
+                unsigned color=(i/20)%2?0x20cfc9:0xff775c;
+                if(j==crown || j==rim || i%20==0)color=0xffefce;
+                XPutPixel(im,i,j,color);
+                mask[j*10+i/8]|=1<<(i%8);
+            }
+        }
+        for(int k=0;k<4;k++)for(int j=26;j<94;j++){
+            int a=(int[]){2,21,59,77}[k],b=k<2?11:69;
+            int i=a+(b-a)*(j-26)/68;
+            if(j>=canopy && (mask[j*10+i/8]&(1<<(i%8))))continue;
+            XPutPixel(im,i,j,0xc8edec);
+            mask[j*10+i/8]|=1<<(i%8);
+        }
+    }
+    XPutImage(d,pic,gc,im,0,0,0,0,W,height); XDestroyImage(im);
+    Pixmap shape=XCreateBitmapFromData(d,root,(char*)mask,W,height);
     XShapeCombineMask(d,pet,ShapeBounding,0,0,shape,ShapeSet);
     XSetWindowBackgroundPixmap(d,pet,pic); XClearWindow(d,pet);
     XFreePixmap(d,shape); XFreePixmap(d,pic);
@@ -157,7 +184,7 @@ static void draw_menu(void){
     long sec=(deadline-now()+999)/1000;
     if(deadline)snprintf(timer,sizeof timer,"Stop focus  %02ld:%02ld",sec/60,sec%60);
     else snprintf(timer,sizeof timer,"Start focus  %d min",minutes);
-    const char *items[]={"CB8    /   companion","Roam","Stay in corner","Chase cursor  15s","Nap",timer,"Quit CB8"};
+    const char *items[]={"CB8    /   companion","Roam","Stay in corner","Chase cursor  15s","Nap",timer,"Jetpack flight","Quit CB8"};
     XClearWindow(d,menu);
     for(int i=0;i<ROWS;i++){
         XSetForeground(d,gc,i==0?0x57eee2:i==5?0xcab3ff:0xf2f5fa);
@@ -168,13 +195,17 @@ static void choose(int row){
     long t=now();
     if(mode==HOP){place(x,base);mode=prior;}
     stepping=0;
+    next=t;idle_until=0;
     switch(row){
     case 1:mode=ROAM;next=t;break;
     case 2:mode=PARK;place(right-12,bottom-4);break;
     case 3:mode=PLAY;play_end=t+15000;next=t;break;
     case 4:mode=REST;break;
     case 5:deadline=deadline?0:t+minutes*60000L;publish();guard=t;break;
-    case 6:stop=1;break;
+    case 6:
+        mode=JET;launch=t;flight_x=x;flight_y=y;
+        direction=x<right/2?1:-1;next=t;break;
+    case 7:stop=1;break;
     }
     sprite();
 }
@@ -186,7 +217,7 @@ static void event(XEvent *e){
         open_menu=0;XUngrabPointer(d,CurrentTime);XUnmapWindow(d,menu);
         if(b.x_root>=mx && b.x_root<mx+MW && b.y_root>=my && b.y_root<my+ROW*ROWS)
             choose((b.y_root-my)/ROW);
-    }else if(e->type==ButtonPress && b.button==3){
+    }else if(e->type==ButtonPress && b.button==3 && !drag){
         if(!deadline)config();
         mx=limit(b.x_root-20,right+W-MW);my=limit(b.y_root-20,bottom+H-ROWS*ROW);
         XMoveWindow(d,menu,mx,my);XMapRaised(d,menu);
@@ -197,33 +228,90 @@ static void event(XEvent *e){
         drag=1;moved=0;dx=b.x_root-x;dy=b.y_root-y;
     }else if(e->type==MotionNotify && drag){
         int a=e->xmotion.x_root-dx,c=e->xmotion.y_root-dy;
-        if(abs(a-x)+abs(c-y)>3 || moved){moved=1;place(a,c);}
+        if(abs(a-x)+abs(c-y)>3 || moved){
+            if(!moved){mode=PARK;next=now();}
+            moved=1;place(a,c);
+            scared=ground()-y>=150;
+        }
     }else if(e->type==ButtonRelease && b.button==1 && drag){
         drag=0;
-        if(moved)mode=PARK;
-        else if(mode!=HOP){prior=mode==REST?ROAM:mode;base=y;step=0;mode=HOP;next=now();}
+        if(moved){
+            int height=ground()-y;
+            rescue=height>=230?CHUTE:height>=85?BOOST:0;
+            mode=height>4?FALL:PARK;
+            fall_y=y;velocity=0;next=now();scared=0;
+        }
+        else if(mode<=REST){prior=mode==REST?ROAM:mode;base=y;step=0;mode=HOP;next=now();}
         sprite();
     }
 }
 static void animate(long t){
+    tick++;
+    if(t>=blink_at){blink_end=t+125;blink_at=t+2500+rand()%3000;}
+    if(drag && moved){
+        gaze=0;next=t+(scared?55:100);sprite();return;
+    }
+    if(mode==JET){
+        float progress=fminf(1,(t-launch)/1750.f);
+        float arc=sinf(progress*3.14159f);
+        int target=limit(flight_x+direction*380,right);
+        int a=flight_x+(target-flight_x)*progress*progress*(3-2*progress);
+        int b=flight_y+(ground()-flight_y)*progress-arc*220;
+        place(a,b);next=t+40;
+        if(progress>=1){place(target,ground());mode=LAND;step=0;}
+        sprite();return;
+    }
+    if(mode==FALL || mode==CHUTE || mode==BOOST){
+        float left=ground()-fall_y;
+        if(mode==FALL){
+            velocity+=2.3f;
+            if(velocity>=11 && rescue && (rescue!=CHUTE || fall_y>=44))mode=rescue;
+        }
+        if(mode==CHUTE)velocity=fmaxf(4.2f,velocity-2);
+        if(mode==BOOST)velocity=fmaxf(2,velocity-1.4f);
+        fall_y+=velocity;
+        int drift=mode==CHUTE?roundf(2*wave()):0;
+        if(left<=velocity){
+            mode=LAND;step=0;fall_y=ground();
+        }
+        place(x+drift,(int)fall_y);next=t+35;sprite();return;
+    }
+    if(mode==LAND){
+        static const int rebound[]={0,0,2,6,7,5,2,0};
+        place(x,ground()-rebound[step]);
+        if(++step>=8){mode=PARK;idle_until=0;}
+        next=t+55;sprite();return;
+    }
+    if(mode==PARK || mode==REST || (mode==ROAM && t<idle_until)){
+        Window r,w;int a,b,u,v;unsigned mask;
+        if(mode!=REST && XQueryPointer(d,root,&r,&w,&a,&b,&u,&v,&mask)){
+            float target=(a-x-40)/140.f*(direction>0?-1:1);
+            target=fmaxf(-1,fminf(1,target));
+            if(abs(a-x)>420)target=wave()*.8f;
+            gaze+=(target-gaze)*.45f;
+        }
+        next=t+(mode==REST?500:t<blink_end?125:180);
+        sprite();return;
+    }
     if(mode==HOP){
         int heights[]={6,12,16,18,16,12,6,0};
         place(x,base-heights[step++]);next=t+48;
-        if(step==8){mode=prior;sprite();}
+        if(step==8)mode=prior;
+        sprite();
     }else if(mode==PLAY){
         Window r,w;int a,b,u,v;unsigned mask;
         XQueryPointer(d,root,&r,&w,&a,&b,&u,&v,&mask);
         int vx=a-x-W/2,vy=b-y-H/2;
         if(t>=play_end){
-            mode=ROAM;next=t+1000;stride_to(x,y);
+            mode=FALL;rescue=ground()-y>=230?CHUTE:BOOST;fall_y=y;velocity=0;next=t;stepping=0;
         }else{
             if(abs(vx)+abs(vy)>55)stride_to(x+limit(vx+9,18)-9,y+limit(vy+9,18)-9);
-            else stride_to(x,y);
+            else {stepping=0;sprite();}
             next=t+65;
         }
     }else if(mode==ROAM){
         if(stepping && phase==7 && rand()%11==0){
-            stride_to(x,y);next=t+4500;return;
+            stride_to(x,y);idle_until=t+4500;next=t+150;return;
         }
         if(x+4*direction<0 || x+4*direction>right)direction=-direction;
         stride_to(x+4*direction,y<bottom-4?y+4:bottom-4);
@@ -254,7 +342,7 @@ int main(int argc,char **argv){
     gc=XCreateGC(d,pet,0,NULL);
     XFontStruct *font=XLoadQueryFont(d,"9x15");
     if(font)XSetFont(d,gc,font->fid);
-    place(right-12,bottom-4);sprite();XMapRaised(d,pet);next=now()+3000;
+    place(right-12,bottom-4);sprite();XMapRaised(d,pet);next=now()+150;idle_until=now()+3000;blink_at=now()+1800;
     signal(SIGINT,finish);signal(SIGTERM,finish);
     while(!stop){
         while(XPending(d)){XEvent e;XNextEvent(d,&e);event(&e);}
@@ -265,7 +353,7 @@ int main(int argc,char **argv){
             if(*apps){if(t>=guard){enforce();guard=t+2000;}if(guard<wake)wake=guard;}
             if(open_menu){if(t>=menu_tick){draw_menu();menu_tick=t+1000;}if(menu_tick<wake)wake=menu_tick;}
         }
-        if(!drag && !open_menu && mode!=REST && mode!=PARK){
+        if((!drag || moved) && !open_menu){
             if(t>=next)animate(t);
             if(next<wake)wake=next;
         }

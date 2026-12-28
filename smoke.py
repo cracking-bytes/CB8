@@ -2,7 +2,7 @@ import ctypes as c, os, subprocess as sp, tempfile, time, struct, json, select, 
 from pathlib import Path
 with tempfile.TemporaryDirectory() as tmp:
     os.environ['XDG_RUNTIME_DIR']=tmp
-    display=sp.Popen(['timeout','20','Xvfb','-displayfd','1','-screen','0','800x600x24','-nolisten','tcp'],stdout=sp.PIPE)
+    display=sp.Popen(['timeout','40','Xvfb','-displayfd','1','-screen','0','800x600x24','-nolisten','tcp'],stdout=sp.PIPE)
     os.environ['DISPLAY']=':'+display.stdout.readline().decode().strip()
     assert os.environ['DISPLAY'][1:].isdigit()
     pet=sp.Popen(['./byte'])
@@ -31,8 +31,43 @@ with tempfile.TemporaryDirectory() as tmp:
         time.sleep(.25)
         choose(2)
         assert pos('CB8')==[708,500]
-        move(744,536);button(1,1);move(336,236);button(1,0)
-        assert pos('CB8')==[300,200],pos('CB8')
+        def grab(height):
+            x,y=pos('CB8')
+            move(x+36,y+36);button(1,1);move(336,536-height)
+            time.sleep(.12)
+        def landed():
+            for _ in range(60):
+                if pos('CB8')[1]==500:
+                    time.sleep(.55)
+                    return
+                time.sleep(.08)
+            raise AssertionError('landing timed out')
+        def capture():
+            return sp.check_output(['import','-window','CB8','-depth','8','rgb:-'],timeout=2)
+        grab(300)
+        assert pos('CB8')==[300,200]
+        assert bytes.fromhex('ff7356') in capture(), 'missing fear cue'
+        button(1,0);time.sleep(.35)
+        assert len(capture())==80*140*3, 'canopy did not deploy'
+        landed()
+        assert len(capture())==80*96*3
+        grab(120)
+        assert bytes.fromhex('ff7356') not in capture()
+        button(1,0);time.sleep(.2)
+        assert bytes.fromhex('ffb139') in capture(), 'jetpack did not fire'
+        landed()
+        grab(360);button(1,0);time.sleep(.35)
+        x,y=pos("CB8")
+        move(x+36,y+86);button(1,1);move(336,491)
+        assert len(capture())==80*96*3, "catch should retract parachute"
+        button(1,0);landed()
+        grab(45);button(1,0);landed()
+        choose(6);time.sleep(.48)
+        assert pos('CB8')[1]<400
+        landed()
+        choose(4);time.sleep(.15)
+        assert bytes.fromhex('afffff') in capture(), 'missing nap cue'
+        choose(2)
         choose(5);assert receive()>0
         choose(5);assert receive()==0
         for proc in [pet,host]:
@@ -43,10 +78,10 @@ with tempfile.TemporaryDirectory() as tmp:
                 images.add(sp.check_output(['import','-window','CB8','-crop','80x36+0+58','rgb:-'],timeout=2))
                 time.sleep(.09)
             return len(images)
-        assert frames()==1, 'parked sprite should be still'
+        assert frames()>1 and pos('CB8')==[708,500], 'parked pet should breathe in place'
         choose(1)
         assert frames()>=3, 'walking limbs should change pose'
-        assert pos('CB8')[0]<300
+        assert pos('CB8')[0]<708
         choose(3)
         move(760,50)
         assert frames()>=3, 'chasing limbs should change pose'
