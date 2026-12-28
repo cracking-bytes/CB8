@@ -113,12 +113,16 @@ static void place(int a,int b){
     x=limit(a,right); y=limit(b,bottom);
     XMoveWindow(d,pet,x,y);
 }
+#include "walk.h"
+static int phase,stepping;
 static void sprite(void){
+    if(stepping)walk_frame(phase,mode==PLAY);
     Pixmap pic=XCreatePixmap(d,root,W,H,DefaultDepth(d,DefaultScreen(d)));
     unsigned char mask[H*10]={0};
     XImage *im=XCreateImage(d,DefaultVisual(d,DefaultScreen(d)),DefaultDepth(d,DefaultScreen(d)),ZPixmap,0,calloc(W*H,4),W,H,32,0);
     for(int j=0;j<H;j++)for(int i=0;i<W;i++){
-        const unsigned char *p=rgba+4*(j*W+(direction>0?W-1-i:i));
+        int col=direction>0?W-1-i:i;
+        const unsigned char *p=stepping?walking[j][col]:rgba+4*(j*W+col);
         if(p[3]<115)continue;
         mask[j*10+i/8]|=1<<(i%8);
         unsigned c=p[0]*65536+p[1]*256+p[2];
@@ -135,6 +139,19 @@ static void sprite(void){
     XSetWindowBackgroundPixmap(d,pet,pic); XClearWindow(d,pet);
     XFreePixmap(d,shape); XFreePixmap(d,pic);
 }
+static void stride_to(int a,int b){
+    int oldx=x,oldy=y;
+    place(a,b);
+    if(x!=oldx)direction=x>oldx?1:-1;
+    if(x==oldx && y==oldy){
+        if(!stepping)return;
+        stepping=0;
+    }else{
+        phase=stepping?(phase+1)%8:0;
+        stepping=1;
+    }
+    sprite();
+}
 static void draw_menu(void){
     char timer[48];
     long sec=(deadline-now()+999)/1000;
@@ -150,6 +167,7 @@ static void draw_menu(void){
 static void choose(int row){
     long t=now();
     if(mode==HOP){place(x,base);mode=prior;}
+    stepping=0;
     switch(row){
     case 1:mode=ROAM;next=t;break;
     case 2:mode=PARK;place(right-12,bottom-4);break;
@@ -175,6 +193,7 @@ static void event(XEvent *e){
         open_menu=1;draw_menu();
         XGrabPointer(d,menu,False,ButtonPressMask|ButtonReleaseMask,GrabModeAsync,GrabModeAsync,None,None,CurrentTime);
     }else if(e->type==ButtonPress && b.button==1){
+        if(stepping){stepping=0;sprite();}
         drag=1;moved=0;dx=b.x_root-x;dy=b.y_root-y;
     }else if(e->type==MotionNotify && drag){
         int a=e->xmotion.x_root-dx,c=e->xmotion.y_root-dy;
@@ -195,13 +214,20 @@ static void animate(long t){
         Window r,w;int a,b,u,v;unsigned mask;
         XQueryPointer(d,root,&r,&w,&a,&b,&u,&v,&mask);
         int vx=a-x-W/2,vy=b-y-H/2;
-        if(abs(vx)+abs(vy)>55)place(x+limit(vx+9,18)-9,y+limit(vy+9,18)-9);
-        next=t+65;
-        if(t>=play_end){mode=ROAM;next=t+1000;}
+        if(t>=play_end){
+            mode=ROAM;next=t+1000;stride_to(x,y);
+        }else{
+            if(abs(vx)+abs(vy)>55)stride_to(x+limit(vx+9,18)-9,y+limit(vy+9,18)-9);
+            else stride_to(x,y);
+            next=t+65;
+        }
     }else if(mode==ROAM){
-        if(x+4*direction<0 || x+4*direction>right){direction=-direction;sprite();}
-        place(x+4*direction,y<bottom-4?y+4:bottom-4);
-        next=t+(rand()%90==0?4500:85);
+        if(stepping && phase==7 && rand()%11==0){
+            stride_to(x,y);next=t+4500;return;
+        }
+        if(x+4*direction<0 || x+4*direction>right)direction=-direction;
+        stride_to(x+4*direction,y<bottom-4?y+4:bottom-4);
+        next=t+85;
     }
 }
 int main(int argc,char **argv){

@@ -37,7 +37,20 @@ with tempfile.TemporaryDirectory() as tmp:
         choose(5);assert receive()==0
         for proc in [pet,host]:
             print(proc.args, [l for l in Path(f'/proc/{proc.pid}/status').read_text().splitlines() if l.startswith(('VmRSS','VmHWM'))])
-        choose(1);time.sleep(.4);assert pos('CB8')[0]<300
+        def frames():
+            images=set()
+            for _ in range(6):
+                images.add(sp.check_output(['import','-window','CB8','-crop','80x36+0+58','rgb:-'],timeout=2))
+                time.sleep(.09)
+            return len(images)
+        assert frames()==1, 'parked sprite should be still'
+        choose(1)
+        assert frames()>=3, 'walking limbs should change pose'
+        assert pos('CB8')[0]<300
+        choose(3)
+        move(760,50)
+        assert frames()>=3, 'chasing limbs should change pose'
+        print(Path(f'/proc/{pet.pid}/status').read_text().split('VmRSS:')[1].splitlines()[0], 'while chasing')
         print('drag, park, focus start/stop, bridge and roaming passed')
     finally:
         for proc in (pet,host,display):

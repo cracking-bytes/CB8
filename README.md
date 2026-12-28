@@ -21,7 +21,7 @@ The native executable keeps the name `byte` for compatibility with the browser b
 
 ## Controls
 
-Click to make CB8 hop. Drag to park anywhere. Right-click for roaming, corner parking, a 15-second cursor chase, nap, focus or quit. Nap dims the lights. Focus turns them purple. Reopen the menu to see the countdown or end early. This build moves a single pose.
+Click to make CB8 hop. Drag to park anywhere. Right-click for roaming, corner parking, a 15-second cursor chase, nap, focus or quit. Nap dims the lights. Focus turns them purple. Reopen the menu to see the countdown or end early. Roaming uses an eight-frame walk. Cursor chase uses a faster stride with higher knee lifts.
 
 ## Focus setup
 
