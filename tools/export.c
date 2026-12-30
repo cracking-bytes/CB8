@@ -46,6 +46,15 @@ int main(int argc,char **argv){
     direction=strstr(clip,"right")?1:-1;turn=direction;
     mode=PARK;play_end=start+20000;
     if(group("focus"))deadline=start+60000;
+    if(group("work-")){
+        for(int k=0;k<ACTIVITY_COUNT;k++)if(!strcmp(clip+5,activities[k].name))
+            work_choice=k;
+        if(work_choice==AUTO_WORK || count*40!=LOOP_MS)return 2;
+        mode=WORK;deadline=start+60000;blink_at=start+2460;
+        // Warm up the antenna spring for a clean wrap to frame zero.
+        action_at=last_frame=start-LOOP_MS;
+        for(long t=action_at;t<start;t+=40){animate(t);render(t);}
+    }
     if(is("blink"))blink_at=start+240;
     if(is("wave"))action_at-=1100;
     if(is("curious"))action_at-=3500;

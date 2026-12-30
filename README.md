@@ -33,6 +33,19 @@ Drag CB8 to pick him up. His feet dangle and he starts flailing at 150 pixels ab
 
 Select **Jetpack flight** for a powered arc across the desktop. Choose **Roam** to resume walking after landing.
 
+## Work and study
+
+Right-click CB8 and open **Work & study** to pick a looping activity without starting a timer or blocking anything. **Auto rotate** switches activities every 16 seconds. Choose **Stay in corner** or **Roam** to put the props away.
+
+- **Laptop and coding** feature alternating keystrokes, pauses to read the screen and a terminal that fills in as CB8 types.
+- **Reading, notes and research** include turning a page, writing with a pencil and scanning a notebook with a magnifying glass.
+- **Flashcards, calculator and checklist** show answer reveals, key presses and tasks being checked off.
+- **Headphones, sketching, tea and timer** include a silent head bob, drawing a star, sipping from a steaming cup and winding a tomato timer.
+
+**Start focus** keeps a selected activity or starts automatic rotation in place. You can change activities without restarting the countdown. If focus started the work session, stopping the timer returns CB8 to his earlier parked, roaming or sleeping state. You can still pick him up or click for a hop. He resumes work when he lands.
+
+The native app draws the work poses at 20 fps and keeps no work sprite sheets in memory. The props, poses and animations run locally and do not inspect your work or play audio.
+
 ## Animation
 
 The same joints drive walking, chasing, being held and landing. Stride phase follows distance traveled. The head pivots from the upper chest after pose blending. The eyes and antenna move independently. The fur texture comes from the back view of the character sheet above.
@@ -65,6 +78,7 @@ The native host sends the remaining focus time to the extension. Tab matching an
 
 Run `make export` with the usual build tools plus Python 3 and Pillow with animated WebP support. This runs without an X server. Open `dist/CB8/index.html` for the offline gallery. The exports stay local in the ignored `dist/` folder.
 
+- `CB8-work.zip` includes just the 12 work and study loops, their frames, poses and offline viewer. In the full library, open `dist/CB8/work.html` for the same selection.
 - `CB8-complete.zip` includes the gallery, artwork, animation files, individual transparent frames and source.
 - `CB8-animations.zip` includes the gallery, PNG and JPG poses, GIF, APNG, WebP, sprite sheets and JSON offsets.
 - `CB8-stills.zip`, `CB8-GIF.zip` and `CB8-WebP.zip` provide separate artwork and animation downloads.

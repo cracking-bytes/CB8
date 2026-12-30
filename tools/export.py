@@ -31,6 +31,10 @@ CLIPS = [
     ('landing', 18, 3), ('jetpack-left', 60, 26), ('jetpack-right', 60, 26),
     ('focus-idle', 62, 0), ('focus-walk-left', 16, 4), ('focus-walk-right', 16, 12)
 ]
+WORK = [('laptop', 9), ('reading', 69), ('notes', 47), ('headphones', 30),
+        ('flashcards', 28), ('calculator', 31), ('sketch', 81), ('research', 44),
+        ('tea', 47), ('checklist', 73), ('timer', 23), ('coding', 54)]
+CLIPS.extend(('work-'+name, 100, poster) for name,poster in WORK)
 BACKGROUND = '#F4F6F8'
 
 
@@ -109,6 +113,8 @@ def encode(root, spec):
 def gallery(root, items):
     template=(ROOT/'tools/gallery.html').read_text()
     (root/'index.html').write_text(template.replace('__CB8_ITEMS__',json.dumps(items)))
+    work=[item for item in items if item['name'].startswith('work-')]
+    (root/'work.html').write_text(template.replace('__CB8_ITEMS__',json.dumps(work)))
 
 
 def build(root):
@@ -123,10 +129,18 @@ def build(root):
         items=list(pool.map(lambda spec: encode(root,spec),CLIPS))
     (root/'manifest.json').write_text(json.dumps(items,indent=2))
     gallery(root,items)
-    (root/'README.txt').write_text(f'''CB8   /   Art and motion library
-{len(items)} clips   ·   {sum(i["count"] for i in items)} frames   ·   25 fps
+    guides(root,items)
+
+
+def guides(root,items):
+    work=[item for item in items if item['name'].startswith('work-')]
+    for filename,selection in [('README.txt',items),('work.txt',work)]:
+        (root/filename).write_text(f'''CB8   /   {'Work and study' if selection is work else 'Art and motion library'}
+{len(selection)} clips   ·   {sum(i["count"] for i in selection)} frames   ·   25 fps
 
 Open index.html in a modern browser for the offline gallery.
+The work and study clips show purple focus lights. In the desktop app,
+Work & study also works without a timer.
 
 Artwork    Full-resolution design, character turnaround and original desktop icon.
 Poses      A still PNG and a light-background JPG for every clip.

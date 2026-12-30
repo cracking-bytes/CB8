@@ -12,11 +12,11 @@
 #include <time.h>
 #include <signal.h>
 
-enum { MW=204,ROW=29,ROWS=8 };
+enum { MW=204,ROW=29,ROWS=9 };
 static Display *d;
 static Window root,pet,menu;
 static GC gc;
-static int mx,my,dx,dy,open_menu;
+static int mx,my,dx,dy,open_menu,work_menu;
 static int minutes=25,close_apps,fd;
 static char apps[512];
 static long guard,menu_tick;
@@ -166,25 +166,61 @@ static void sprite(long t){
     if(slot)*slot=(CachedFrame){pic,shape,shown};
     else {XFreePixmap(d,shape);XFreePixmap(d,pic);}
 }
+static int menu_rows(void){return work_menu?ACTIVITY_COUNT+2:ROWS;}
 static void draw_menu(void){
     char timer[48];
     long sec=(deadline-now()+999)/1000;
     if(deadline)snprintf(timer,sizeof timer,"Stop focus  %02ld:%02ld",sec/60,sec%60);
     else snprintf(timer,sizeof timer,"Start focus  %d min",minutes);
-    const char *items[]={"CB8    /   companion","Roam","Stay in corner","Chase cursor  15s","Nap",timer,"Jetpack flight","Quit CB8"};
+    const char *items[]={"CB8    /   companion","Roam","Stay in corner","Chase cursor  15s","Nap",timer,"Jetpack flight","Work & study     >","Quit CB8"};
     XClearWindow(d,menu);
-    for(int i=0;i<ROWS;i++){
-        XSetForeground(d,gc,i==0?0x57eee2:i==5?0xcab3ff:0xf2f5fa);
-        XDrawString(d,menu,gc,14,i*ROW+20,items[i],strlen(items[i]));
+    for(int i=0;i<menu_rows();i++){
+        const char *label=work_menu?(i==0?"< Back":i==1?"Auto rotate":activities[i-2].label):items[i];
+        int active=work_menu?(mode==WORK && i-2==work_choice):i==5;
+        XSetForeground(d,gc,i==0?0x57eee2:active?0xcab3ff:0xf2f5fa);
+        XDrawString(d,menu,gc,14,i*ROW+20,label,strlen(label));
     }
+}
+static void show_menu(int a,int b,int work){
+    work_menu=work;
+    int height=ROW*menu_rows();
+    mx=limit(a-20,right+W-MW);my=limit(b-20,bottom+H-height);
+    XMoveResizeWindow(d,menu,mx,my,MW,height);XMapRaised(d,menu);draw_menu();
+}
+static State before_focus;
+static int focus_work;
+static void start_work(long t,int choice){
+    work_choice=choice;
+    speed=gait=0;idle_until=0;
+    if(y<ground()-4){
+        release_pet(t);after_landing=WORK;
+    }else{
+        place(x,ground());enter(WORK,t,320);
+    }
+}
+static void toggle_focus(long t){
+    deadline=deadline?0:t+minutes*60000L;publish();guard=t;
+    if(deadline){
+        focus_work=mode!=WORK;
+        before_focus=mode==REST || mode==ROAM?mode:PARK;
+        if(focus_work)start_work(t,AUTO_WORK);
+    }else if(focus_work){
+        if(mode==WORK)enter(before_focus,t,280);
+        if(after_landing==WORK)after_landing=before_focus;
+        if(mode==HOP && prior==WORK)prior=before_focus;
+        focus_work=0;
+    }
+    sprite(t);
 }
 static void choose(int row){
     long t=now();
-    if(row==5){
-        deadline=deadline?0:t+minutes*60000L;publish();guard=t;sprite(t);return;
+    if(work_menu){
+        start_work(t,row-2);sprite(t);return;
     }
-    if(row==7){stop=1;return;}
+    if(row==5){toggle_focus(t);return;}
+    if(row==8){stop=1;return;}
     if(row<1 || row>6)return;
+    focus_work=0;
     idle_until=0;speed=0;gait=0;remainder_x=remainder_y=0;
     if(mode==HOP)place(x,base);
     if((row==1 || row==4) && y<ground()-4){
@@ -212,18 +248,20 @@ static void event(XEvent *e){
     if(e->type==Expose && e->xany.window==menu){draw_menu();return;}
     if(e->type==ConfigureNotify && e->xconfigure.window==root){bounds();place(x,y);sprite(now());}
     if(e->type==ButtonPress && open_menu){
+        int inside=b.x_root>=mx && b.x_root<mx+MW && b.y_root>=my && b.y_root<my+ROW*menu_rows();
+        int row=inside?(b.y_root-my)/ROW:-1;
+        if((!work_menu && row==7) || (work_menu && row==0)){
+            show_menu(b.x_root,b.y_root,!work_menu);return;
+        }
         long paused=now()-menu_since;
         action_at+=paused;transition+=paused;last_frame+=paused;
         if(idle_until)idle_until+=paused;
         if(mode==PLAY)play_end+=paused;
         open_menu=0;XUngrabPointer(d,CurrentTime);XUnmapWindow(d,menu);
-        if(b.x_root>=mx && b.x_root<mx+MW && b.y_root>=my && b.y_root<my+ROW*ROWS)
-            choose((b.y_root-my)/ROW);
+        if(inside)choose(row);
     }else if(e->type==ButtonPress && b.button==3 && !drag){
         if(!deadline)config();
-        mx=limit(b.x_root-20,right+W-MW);my=limit(b.y_root-20,bottom+H-ROWS*ROW);
-        XMoveWindow(d,menu,mx,my);XMapRaised(d,menu);
-        menu_since=now();open_menu=1;draw_menu();
+        menu_since=now();open_menu=1;show_menu(b.x_root,b.y_root,0);
         XGrabPointer(d,menu,False,ButtonPressMask|ButtonReleaseMask,GrabModeAsync,GrabModeAsync,None,None,CurrentTime);
     }else if(e->type==ButtonPress && b.button==1){
         drag_swing=0;
@@ -231,7 +269,7 @@ static void event(XEvent *e){
     }else if(e->type==MotionNotify && drag){
         int a=e->xmotion.x_root-dx,c=e->xmotion.y_root-dy;
         if(abs(a-x)+abs(c-y)>3 || moved){
-            if(!moved){enter(PARK,now(),125);speed=0;}
+            if(!moved){enter(mode==WORK?WORK:PARK,now(),125);speed=0;}
             drag_swing=clamp(drag_swing-(a-x)*.025f,-1,1);
             moved=1;place(a,c);XMoveWindow(d,pet,x,y-canopy);
             int panic=ground()-y>=(scared?136:150);
@@ -242,8 +280,14 @@ static void event(XEvent *e){
         drag=0;
         long t=now();
         drag_swing=0;
-        if(moved)release_pet(t);
-        else if(mode<=REST){
+        if(moved){
+            int resume=mode==WORK;
+            release_pet(t);
+            if(resume){
+                if(mode==PARK)enter(WORK,t,280);
+                else after_landing=WORK;
+            }
+        }else if(mode<=WORK){
             prior=mode==REST?ROAM:mode;base=y;hop_height=24;
             speed=0;enter(HOP,t,90);
         }
@@ -293,7 +337,7 @@ int main(int argc,char **argv){
     while(!stop){
         while(XPending(d)){XEvent e;XNextEvent(d,&e);event(&e);}
         long t=now(),wake=t+60000;
-        if(deadline && deadline<=t){deadline=0;publish();sprite(t);if(open_menu)draw_menu();}
+        if(deadline && deadline<=t){toggle_focus(t);if(open_menu)draw_menu();}
         if(deadline){
             wake=deadline;
             if(*apps){if(t>=guard){enforce();guard=t+2000;}if(guard<wake)wake=guard;}

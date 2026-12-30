@@ -6,7 +6,7 @@ from export import ROOT, DIST, SIZE, CLIPS, MS
 import json
 
 LIB = DIST / 'CB8'
-SOURCE = '''Makefile README.md PLAN.md byte.c motion.h renderer.h poses.h
+SOURCE = '''Makefile README.md PLAN.md byte.c motion.h renderer.h poses.h work.h
 assets/byte-full.png assets/byte-full-96.png assets/byte-turnaround.png
 focus.example smoke.py test_motion.c test.js install-bridge.py
 extension/manifest.json extension/worker.js extension/popup.html
@@ -15,7 +15,7 @@ tools/package.py tools/gallery.html .gitignore'''.split()
 
 
 def verify():
-    files = ['index.html','README.txt','manifest.json']
+    files = ['index.html','work.html','README.txt','manifest.json']
     for name in ['CB8','CB8-desktop','Turnaround']:
         files.extend([f'Artwork/{name}.png',f'Artwork/{name}.jpg'])
     for name, count, poster in CLIPS:
@@ -77,6 +77,9 @@ if __name__=='__main__':
                          ('stills',('CB8/Artwork/','CB8/Poses/'))]:
         archive(f'CB8-{kind}.zip',[(p,n) for p,n in entries if n.startswith(folders)])
     archive('CB8-animations.zip', [(p,n) for p,n in entries if not n.startswith('CB8/Frames/')])
+    work=[(p,n) for p,n in entries if '/work-' in n or n.startswith('CB8/Artwork/')]
+    work.extend([(LIB/'work.txt','CB8/README.txt'),(LIB/'work.html','CB8/index.html')])
+    archive('CB8-work.zip',work)
     archive('CB8-source.zip', [(ROOT/p,'CB8/'+p) for p in SOURCE])
     entries.extend((ROOT/p,'CB8/Source/'+p) for p in SOURCE)
     archive('CB8-complete.zip',entries)

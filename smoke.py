@@ -28,6 +28,11 @@ with tempfile.TemporaryDirectory() as tmp:
         def choose(row):
             x,y=pos('CB8');click(x+36,y+36,3)
             x,y=pos('CB8 controls');click(x+35,y+row*29+14,1)
+        def work(row):
+            choose(7)
+            a,b=pos('CB8 controls')
+            click(a+35,b+row*29+14,1)
+            time.sleep(.42)
         time.sleep(.25)
         choose(2)
         assert pos('CB8')==[708,500]
@@ -69,7 +74,21 @@ with tempfile.TemporaryDirectory() as tmp:
         assert bytes.fromhex('afffff') in capture(), 'missing nap cue'
         choose(2)
         choose(5);assert receive()>0
+        time.sleep(.42)
+        assert bytes.fromhex('9bb4ce') in capture(), 'focus should start typing'
+        print(Path(f'/proc/{pet.pid}/status').read_text().split('VmRSS:')[1].splitlines()[0], 'during focus')
+        work(3)
+        assert bytes.fromhex('e65149') in capture(), 'book ribbon missing'
+        assert pos('CB8')==[708,500]
         choose(5);assert receive()==0
+        time.sleep(.38)
+        assert bytes.fromhex('e65149') not in capture(), 'book left behind'
+        work(2)
+        assert bytes.fromhex('9bb4ce') in capture(), 'standalone laptop missing'
+        assert not select.select([host.stdout],[],[],1.1)[0], 'work should leave focus off'
+        grab(120);button(1,0);landed()
+        assert bytes.fromhex('9bb4ce') in capture(), 'work should resume after landing'
+        choose(2)
         for proc in [pet,host]:
             print(proc.args, [l for l in Path(f'/proc/{proc.pid}/status').read_text().splitlines() if l.startswith(('VmRSS','VmHWM'))])
         def frames():

@@ -51,6 +51,37 @@ static void drop(int height,State expected){
     assert(saw && mode==PARK && y==ground());
     if(expected==CHUTE)assert(opening_frames>=4);
 }
+static void work_loops(void){
+    place(300,ground());
+    long start=50000;
+    work_choice=AUTO_WORK;
+    enter(WORK,start,0);
+    for(int k=0;k<ACTIVITY_COUNT;k++){
+        long at=start+k*ACTIVITY_MS;
+        assert(current_work(at).id==(Activity)k);
+        assert(current_work(at+ACTIVITY_MS-1).show<.001f);
+        if(k)assert(current_work(at).show==0);
+        frame(at+LOOP_MS);
+        Point first=shown.hands[1];
+        float movement=0;
+        for(int j=1;j<=100;j++){
+            long t=at+LOOP_MS+40*j;
+            frame(t);
+            assert(next==t+50 && x==300 && y==ground());
+            Point h=shown.hands[1];
+            movement=fmaxf(movement,hypotf(h.x-first.x,h.y-first.y));
+            for(int side=0;side<2;side++){
+                Point hand=shown.hands[side];
+                assert(buffer[iy(hand.y)][ix(hand.x)]);
+            }
+        }
+        assert(movement>2);
+        assert(hypotf(shown.hands[1].x-first.x,shown.hands[1].y-first.y)<.01f);
+    }
+    assert(current_work(start+ACTIVITY_COUNT*ACTIVITY_MS).id==LAPTOP);
+    work_choice=BOOK;
+    assert(current_work(start+5*ACTIVITY_MS).id==BOOK);
+}
 int main(void){
     right=720;bottom=504;pointer_x=100;pointer_y=460;
     for(int dir=-1;dir<=1;dir+=2){
@@ -90,5 +121,6 @@ int main(void){
     scared=0;
     drop(45,FALL);drop(84,FALL);drop(85,BOOST);drop(229,BOOST);
     drop(230,CHUTE);drop(500,CHUTE);
-    puts("Foot contacts, smooth turns, blink, sleep and drop thresholds passed");
+    work_loops();
+    puts("Work loops, foot contacts, smooth turns, blink, sleep and drop thresholds passed");
 }

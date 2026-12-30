@@ -17,6 +17,7 @@ static int ground(void){return bottom>4?bottom-4:0;}
 static float pulse(float t,float start,float end,float edge){
     return ease((t-start)/edge)*ease((end-t)/edge);
 }
+#include "work.h"
 static void blend_pose(Pose *p,float f){
     if(f>=1)return;
 #define BLEND_POS(field) p->field=between(source.field,p->field,f)
@@ -189,6 +190,7 @@ static Pose target_pose(long t){
             p.elbows[k]=between(p.elbows[k],pt(40+side*18,75),fold);
         }
     }
+    if(mode==WORK && !held)work_pose(&p,current_work(t));
     return p;
 }
 static void parachute(Pose *p,float age){
@@ -255,11 +257,13 @@ static void render(long t){
     Color led=deadline?0xc5a5ff:p.fear>.6f?0xff7356:mode==REST?0x779696:
               mode==HOP?0xff9eb8:0x55ffff;
     if(mode==CHUTE)parachute(&p,age);
+    int working=mode==WORK && !(drag && moved);
+    Work w=working?current_work(t):(Work){0};
     int far=p.lean>0?1:0;
     int raised[2];
     for(int k=0;k<2;k++)
-        raised[k]=p.crouch<.2f && (p.hands[k].y<59 ||
-                  (fabsf(p.hands[k].x-40)<10 && p.blush>.15f));
+        raised[k]=working || (p.crouch<.2f && (p.hands[k].y<59 ||
+                  (fabsf(p.hands[k].x-40)<10 && p.blush>.15f)));
     for(int n=0;n<2;n++){
         int k=n?1-far:far;
         float side=k?1:-1;
@@ -278,14 +282,17 @@ static void render(long t){
     float flex=antenna;
     if(mode==ROAM)flex=mix(flex,turn*2.2f+1.5f*sinf(2*PI*gait-.8f),unit(speed/50));
     face(p.skull,p.yaw,p.roll,p.pitch,p.closed,p.smile,p.fear,flex,led,p.blush,p.wink,p.yawn);
+    if(working)work_surface(&p,w);
     // Draw a raised arm in one continuous pass. Anchor the shoulder inside
     // the suit, just below the cheek, including during two-handed gestures.
     for(int k=0;k<2;k++)if(raised[k]){
         float side=k?1:-1;
         float lift=ease((59-p.hands[k].y)/8);
-        limb(offset(p.chest,side*(7+lift),3+2.5f*lift),p.elbows[k],p.hands[k],
+        Point shoulder=working?offset(p.chest,side*8.5f,6):offset(p.chest,side*(7+lift),3+2.5f*lift);
+        limb(shoulder,p.elbows[k],p.hands[k],
              4.75f-.4f*lift,0x216970,led);
     }
+    if(working)work_front(&p,w);
     if(p.heart>.1f){
         Point h=pt(68,p.heart_y);
         for(int k=-1;k<=1;k+=2)

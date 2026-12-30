@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 enum { W=80,H=96 };
-typedef enum { PARK,ROAM,PLAY,REST,HOP,FALL,CHUTE,JET,BOOST,LAND } State;
+typedef enum { PARK,ROAM,PLAY,REST,WORK,HOP,FALL,CHUTE,JET,BOOST,LAND } State;
 static State mode=ROAM,prior;
 static long deadline,next,play_end;
 static int direction=-1,base,x,y,right,bottom,drag,moved,pointer_x,pointer_y;
@@ -120,6 +120,7 @@ static void animate(long t){
     case PLAY:chase(t,dt);break;
     case ROAM:roam(t,dt);break;
     case PARK:look(t,dt);break;
+    case WORK:next=t+50;break;
     case REST:break;
     }
     turn+=clamp(direction-turn,-dt*7.5f,dt*7.5f);

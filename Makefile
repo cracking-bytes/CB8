@@ -1,6 +1,6 @@
 CFLAGS = -O3 -fno-math-errno -Wall -Wextra -std=gnu11
 LDLIBS = -lX11 -lXext -lm
-byte: byte.c fur.h renderer.h poses.h motion.h
+byte: byte.c fur.h renderer.h poses.h work.h motion.h
 	$(CC) $(CFLAGS) -o $@ byte.c $(LDLIBS)
 # The rear view supplies a clean fur texture without baked-in facial features.
 fur.h: assets/byte-turnaround.png
@@ -19,6 +19,6 @@ export: build/export
 build/fur-hd.h: assets/byte-turnaround.png
 	mkdir -p build
 	convert $< -crop 400x330+914+119 +repage -resize 384x324! -depth 8 rgb:- | xxd -i > $@
-build/export: tools/export.c build/fur-hd.h renderer.h poses.h motion.h
+build/export: tools/export.c build/fur-hd.h renderer.h poses.h work.h motion.h
 	mkdir -p build
 	$(CC) $(CFLAGS) -o $@ tools/export.c -lm

@@ -26,7 +26,7 @@ footer{margin-top:18px;padding-top:15px;border-top:1px solid #3e5158}
 @media(max-width:730px){main{grid-template-columns:1fr}#clips{max-height:38vh}section,aside{padding:10px}nav{gap:7px}}
 </style>
 <header><h1><b>CB8</b> Motion library</h1><nav>
-<a href="Artwork/CB8.png">Original PNG</a><a href="Artwork/CB8.jpg">JPG</a>
+<a id="group" href="work.html">Work &amp; study</a><a href="Artwork/CB8.png">Original PNG</a><a href="Artwork/CB8.jpg">JPG</a>
 <a href="Artwork/Turnaround.png">Turnaround</a><a href="README.txt">Format guide</a></nav></header>
 <main><section>
 <div id="stage"><canvas width="750" height="450" aria-label="Animation preview"></canvas></div>
@@ -121,5 +121,12 @@ el('play').onclick=()=>play(!playing)
 el('seek').oninput=e=>{play(false);frame=Number(e.target.value);draw()}
 el('color').onchange=e=>el('stage').className=e.target.value
 window.onresize=draw
-play(playing);select(items.find(i=>i.name==='love'));requestAnimationFrame(tick)
+const workOnly=items.every(i=>i.name.startsWith('work-'))
+if(workOnly){
+  el('group').hidden=!location.pathname.endsWith('/work.html')
+  el('group').href='index.html'
+  el('group').textContent='All motions'
+  document.querySelector('h1').innerHTML='<b>CB8</b> Work &amp; study'
+}
+play(playing);select(items.find(i=>i.name==='love') || items[0]);requestAnimationFrame(tick)
 </script></html>
