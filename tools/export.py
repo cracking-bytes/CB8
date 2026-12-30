@@ -19,6 +19,8 @@ MS = 40
 CLIPS = [
     ('idle', 62, 0), ('blink', 17, 8), ('look', 80, 20), ('wave', 54, 26),
     ('stretch', 56, 29), ('scratch', 56, 30), ('nap', 25, 20),
+    ('curious', 55, 24), ('wink', 38, 17), ('love', 75, 35),
+    ('yawn', 68, 32), ('shy', 70, 33), ('dance', 100, 37),
     ('sleep', 80, 39), ('wake', 24, 22), ('walk-left', 16, 4),
     ('walk-right', 16, 12), ('turn-left', 22, 18), ('turn-right', 22, 18),
     ('crouch', 30, 24), ('run-left', 8, 2), ('run-right', 8, 6),

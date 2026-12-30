@@ -4,6 +4,7 @@
 // drawing so there is only ever one head, body and set of paws on screen.
 typedef struct {
     Point skull,hips,chest,feet[2],knees[2],hands[2],elbows[2];
+    float blush,wink,yawn,heart_y;
     float yaw,roll,pitch,closed,smile,fear,lean,crouch,flame,heart,zzz;
 } Pose;
 static Pose shown,source;
@@ -27,7 +28,8 @@ static void blend_pose(Pose *p,float f){
     BLEND_VALUE(yaw);BLEND_VALUE(roll);BLEND_VALUE(pitch);
     BLEND_VALUE(closed);BLEND_VALUE(smile);BLEND_VALUE(fear);
     BLEND_VALUE(lean);BLEND_VALUE(crouch);BLEND_VALUE(flame);
-    BLEND_VALUE(heart);BLEND_VALUE(zzz);
+    BLEND_VALUE(heart);BLEND_VALUE(zzz);BLEND_VALUE(heart_y);
+    BLEND_VALUE(blush);BLEND_VALUE(wink);BLEND_VALUE(yawn);
 #undef BLEND_POS
 #undef BLEND_VALUE
 }
@@ -38,12 +40,28 @@ static void enter(State state,long t,int ms){
     transition_from_here(t,ms);
     mode=state;action_at=t;next=t;
 }
+enum { IDLE_SECONDS=32 };
+static float paw_reach(float phase){
+    return phase<.5f?1-4*phase:-cosf(2*PI*(phase-.5f));
+}
+static float paw_lift(float phase){
+    if(phase<.5f)return 0;
+    float a=sinf((phase-.5f)*2*PI);
+    return a*a;
+}
 static Pose target_pose(long t){
     float sec=(t%600000)*.001f,age=(t-action_at)*.001f;
     float breath=sinf(sec*2.55f),sway=sinf(sec*1.7f);
-    float cycle=fmodf(age,16);
+    float cycle=fmodf(age,IDLE_SECONDS);
     float wave=pulse(cycle,1.3f,3,.33f),stretch=pulse(cycle,6.2f,8,.48f);
     float scratch=pulse(cycle,11,12.8f,.33f);
+    float curious=pulse(cycle,3.7f,5.5f,.46f);
+    float wink=pulse(cycle,9,10.1f,.24f);
+    float love=pulse(cycle,14,16.6f,.42f);
+    float yawn=pulse(cycle,18.4f,20.7f,.63f);
+    float shy=pulse(cycle,22,24.4f,.45f);
+    float dance=pulse(cycle,26,29.6f,.32f);
+    float rhythm=sinf((cycle-26)*PI*2);
     int held=drag && moved,nap=mode==REST,play=mode==PLAY;
     int idle=!held && (mode==PARK || (mode==ROAM && t<idle_until));
     int fly=mode==JET || mode==BOOST;
@@ -70,12 +88,30 @@ static Pose target_pose(long t){
     p.yaw=idle?gaze:turn*(mode==ROAM?.76f:0);
     if(mode==ROAM && !idle)p.yaw+=.06f*sinf(PI*2*gait);
     p.roll=.045f*sway+.073f*beat*stride;
+    if(play){
+        p.roll=mix(p.roll,.09f*beat,run);
+        p.chest.y-=breath*.86f*run;
+    }
     p.pitch=idle?look_y:0;
     p.closed=pulse((t-blink_at)*.001f,0,.168f,.074f);
     if(idle){
         p.roll+=.19f*gaze+.16f*wave-.19f*scratch;
         p.smile=wave;p.closed=fmaxf(p.closed,stretch);
         p.chest.x+=sway*.45f+gaze*1.5f;
+        p.wink=wink;p.yawn=yawn;
+        p.blush=fmaxf(love,fmaxf(shy,wink));
+        p.closed=fmaxf(p.closed,fmaxf(yawn,shy));
+        p.smile=fmaxf(wave,fmaxf(dance,p.blush));
+        p.heart=pulse(cycle,14.6f,16.55f,.35f);
+        p.heart_y=26-11*(cycle-14.6f);
+        p.yaw*=1-fmaxf(love,fmaxf(shy,fmaxf(wink,dance)));
+        p.roll=mix(p.roll,.32f,curious);
+        p.roll+=.16f*wink-.17f*shy+.14f*dance*rhythm;
+        p.pitch+=1.7f*shy-1.9f*yawn;
+        p.chest.x+=dance*rhythm*3.4f;
+        p.hips.x+=dance*rhythm*2;
+        p.chest.y+=3*shy-2*yawn-2.8f*dance*rhythm*rhythm;
+        p.hips.y-=1.6f*dance*rhythm*rhythm;
     }
     if(nap){
         p.roll=-.32f+.035f*breath;p.closed=1;p.zzz=1;
@@ -99,14 +135,14 @@ static Pose target_pose(long t){
         p.yaw=mode==JET?direction*.78f:0;p.pitch=-1;p.smile=1;
     }
     if(mode==LAND)p.closed=fmaxf(p.closed,pulse(age,0,.24f,.06f));
-    if(mode==HOP){p.smile=1;p.heart=joy;p.roll=-.18f*joy;}
+    if(mode==HOP){p.smile=1;p.heart=joy;p.heart_y=27-23*age;p.blush=joy;p.roll=-.18f*joy;}
     for(int k=0;k<2;k++){
         float side=k?1:-1,sw=side*sinf(sec*5.6f);
         float phase=fmodf(gait+.5f*k,1);
         // A stance takes half a cycle. During it the paw moves exactly
         // opposite to the window. Swing returns it on a lifted arc.
-        float reach=phase<.5f?1-4*phase:-cosf(2*PI*(phase-.5f));
-        float lift=phase<.5f?0:sinf((phase-.5f)*2*PI);
+        float reach=paw_reach(phase);
+        float lift=paw_lift(phase);
         float step=turn*reach*stride*(play?10:8);
         float foot=side*(9-6*stride)+step;
         p.feet[k]=offset(p.hips,foot,90-p.hips.y-lift*stride*8);
@@ -114,12 +150,21 @@ static Pose target_pose(long t){
                       74+bob-5*walk*fabsf(reach));
         if(play){
             p.feet[k].x=p.hips.x+side*3+step;
-            p.hands[k]=pt(p.chest.x+side*3-step,90-(phase<.5f?sinf(2*PI*phase)*8*run:0));
+            float front=fmodf(phase+.5f,1);
+            p.hands[k]=pt(p.chest.x+side*3+turn*10*paw_reach(front)*run,
+                          90.5f-paw_lift(front)*8*run);
         }else if(idle){
             float greet=k?wave:0,itch=k?0:scratch;
             p.hands[k]=between(p.hands[k],pt(72+4*sinf(age*14),43+4*cosf(age*14)),greet);
             p.hands[k]=between(p.hands[k],pt(16+2*sinf(age*19),39+3*sinf(age*18)),itch);
             p.hands[k]=between(p.hands[k],pt(40+32*side,37),stretch);
+            p.hands[k]=between(p.hands[k],pt(40+side*1.8f,67),love);
+            p.hands[k]=between(p.hands[k],pt(40+side*15,53),shy);
+            if(k)p.hands[k]=between(p.hands[k],pt(43,51),yawn);
+            p.hands[k]=between(p.hands[k],pt(40+side*27,54-side*rhythm*14),dance);
+            p.feet[k].x-=dance*rhythm*2;
+            p.feet[k].y-=dance*fmaxf(0,-side*rhythm)*7;
+            p.feet[k].x+=dance*side*fmaxf(0,-side*rhythm)*5;
         }else if(nap){
             p.feet[k]=pt(40+side*15,90);p.hands[k]=pt(40+side*4,81+breath);
         }else if(held || mode==FALL){
@@ -139,6 +184,10 @@ static Pose target_pose(long t){
             side*(4-3*stride)+turn*lift*stride*5+side*squish*.6f,0);
         p.elbows[k]=offset(between(p.chest,p.hands[k],.57f),
             side*(play?2:6)-turn*walk*3,play?0:3);
+        if(idle){
+            float fold=fmaxf(love,fmaxf(shy,k?yawn:0));
+            p.elbows[k]=between(p.elbows[k],pt(40+side*18,75),fold);
+        }
     }
     return p;
 }
@@ -207,6 +256,10 @@ static void render(long t){
               mode==HOP?0xff9eb8:0x55ffff;
     if(mode==CHUTE)parachute(&p,age);
     int far=p.lean>0?1:0;
+    int raised[2];
+    for(int k=0;k<2;k++)
+        raised[k]=p.crouch<.2f && (p.hands[k].y<59 ||
+                  (fabsf(p.hands[k].x-40)<10 && p.blush>.15f));
     for(int n=0;n<2;n++){
         int k=n?1-far:far;
         float side=k?1:-1;
@@ -218,21 +271,23 @@ static void render(long t){
         }
         rocket(offset(p.hips,side*15,-5),age,p.flame);
         limb(offset(p.hips,side*5,4),p.knees[k],p.feet[k],5.9f,material,led);
-        limb(offset(p.chest,side*7,3),p.elbows[k],p.hands[k],4.75f,material,led);
+        if(!raised[k])
+            limb(offset(p.chest,side*7,3),p.elbows[k],p.hands[k],4.75f,material,led);
     }
     chin_shadow(&p);
     float flex=antenna;
     if(mode==ROAM)flex=mix(flex,turn*2.2f+1.5f*sinf(2*PI*gait-.8f),unit(speed/50));
-    face(p.skull,p.yaw,p.roll,p.pitch,p.closed,p.smile,p.fear,flex,led);
-    // Let raised forearms overlap the cheek. The shoulder stays behind it.
-    if(p.crouch<.2f)for(int k=0;k<2;k++){
-        if(p.hands[k].y<54){
-            Point start=between(p.elbows[k],p.hands[k],.15f);
-            limb(start,between(start,p.hands[k],.44f),p.hands[k],3.6f,0x216970,led);
-        }
+    face(p.skull,p.yaw,p.roll,p.pitch,p.closed,p.smile,p.fear,flex,led,p.blush,p.wink,p.yawn);
+    // Draw a raised arm in one continuous pass. Anchor the shoulder inside
+    // the suit, just below the cheek, including during two-handed gestures.
+    for(int k=0;k<2;k++)if(raised[k]){
+        float side=k?1:-1;
+        float lift=ease((59-p.hands[k].y)/8);
+        limb(offset(p.chest,side*(7+lift),3+2.5f*lift),p.elbows[k],p.hands[k],
+             4.75f-.4f*lift,0x216970,led);
     }
     if(p.heart>.1f){
-        Point h=pt(68,27-23*age);
+        Point h=pt(68,p.heart_y);
         for(int k=-1;k<=1;k+=2)
             bar(offset(h,k*2*p.heart,0),offset(h,0,5*p.heart),2.8f*p.heart,.6f,0xff6592,0);
     }

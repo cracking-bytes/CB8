@@ -73,6 +73,9 @@ def archive(filename, entries):
 if __name__=='__main__':
     files=verify()
     entries=[(LIB/p,'CB8/'+p) for p in files]
+    for kind,folders in [('GIF',('CB8/GIF/',)), ('WebP',('CB8/WebP/',)),
+                         ('stills',('CB8/Artwork/','CB8/Poses/'))]:
+        archive(f'CB8-{kind}.zip',[(p,n) for p,n in entries if n.startswith(folders)])
     archive('CB8-animations.zip', [(p,n) for p,n in entries if not n.startswith('CB8/Frames/')])
     archive('CB8-source.zip', [(ROOT/p,'CB8/'+p) for p in SOURCE])
     entries.extend((ROOT/p,'CB8/Source/'+p) for p in SOURCE)

@@ -125,8 +125,10 @@ static void animate(long t){
     turn+=clamp(direction-turn,-dt*7.5f,dt*7.5f);
     if(!drag && t>transition+blend_ms && (mode==PARK || mode==REST ||
         (mode==ROAM && t<idle_until))){
-        float cycle=fmodf(age,16);
-        int gesture=(cycle>1.2f && cycle<3.1f)||(cycle>6 && cycle<8.2f)||(cycle>10.9f && cycle<13);
+        float cycle=fmodf(age,IDLE_SECONDS);
+        int gesture=(cycle>1.2f && cycle<3.1f)||(cycle>6 && cycle<8.2f)||
+            (cycle>8.9f && cycle<10.2f)||(cycle>10.9f && cycle<13)||
+            (cycle>14 && cycle<16.6f)||(cycle>26 && cycle<29.7f);
         next=t+(mode==REST?210:gesture || t>=blink_at?40:95);
         if(mode!=REST && t<blink_at && next>blink_at)next=blink_at;
     }

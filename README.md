@@ -21,7 +21,7 @@ The native executable keeps the name `byte` for compatibility with the browser b
 
 ## Controls
 
-Click for a happy hop and a floating heart. Right-click for roaming, corner parking, a 15-second cursor chase, nap, focus, jetpack flight or quit. Parked CB8 breathes, blinks, waves, stretches, scratches his cheek and turns toward nearby cursor movement. During chase he drops to all fours. Nap dims the lights and closes his eyes. Focus turns the lights purple. Reopen the menu to see the countdown or end early.
+Click for a happy hop and a floating heart. Right-click for roaming, corner parking, a 15-second cursor chase, nap, focus, jetpack flight or quit. Parked CB8 breathes, blinks, waves, stretches, scratches his cheek and turns toward nearby cursor movement. Leave him parked for 32 seconds to see the gesture cycle, including a curious tilt, wink, heart, yawn, shy pose and dance. During chase he drops to all fours. Nap dims the lights and closes his eyes. Focus turns the lights purple. Reopen the menu to see the countdown or end early.
 
 Drag CB8 to pick him up. His feet dangle and he starts flailing at 150 pixels above the work area floor. Release him to land and stay there, or catch him during descent by dragging again.
 
@@ -67,8 +67,9 @@ Run `make export` with the usual build tools plus Python 3 and Pillow with anima
 
 - `CB8-complete.zip` includes the gallery, artwork, animation files, individual transparent frames and source.
 - `CB8-animations.zip` includes the gallery, PNG and JPG poses, GIF, APNG, WebP, sprite sheets and JSON offsets.
+- `CB8-stills.zip`, `CB8-GIF.zip` and `CB8-WebP.zip` provide separate artwork and animation downloads.
 - `CB8-source.zip` contains the project files needed to rebuild the app and regenerate the library.
 
-The offline gallery supports frame scrubbing, speed controls and three backgrounds. The 2× sheets, WebP and APNG clips use a higher-resolution fur texture during export only.
+The offline gallery supports single-frame stepping, scrubbing, speed controls and three backgrounds. Toggle Travel to compare the path with a stationary pose. Space pauses playback and the arrow keys step through frames. The 2× sheets, WebP and APNG clips use a higher-resolution fur texture during export only.
 
 The sampler records representative input sequences for the live renderer. Each frame uses a fixed 80 × 140 canvas with room for the parachute. See the bundled format guide for placement and timing.

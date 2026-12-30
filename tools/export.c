@@ -48,6 +48,12 @@ int main(int argc,char **argv){
     if(group("focus"))deadline=start+60000;
     if(is("blink"))blink_at=start+240;
     if(is("wave"))action_at-=1100;
+    if(is("curious"))action_at-=3500;
+    if(is("wink"))action_at-=8800;
+    if(is("love"))action_at-=13800;
+    if(is("yawn"))action_at-=18200;
+    if(is("shy"))action_at-=21800;
+    if(is("dance"))action_at-=25800;
     if(is("stretch"))action_at-=6000;
     if(is("scratch"))action_at-=10800;
     if(is("sleep") || is("wake"))mode=REST;

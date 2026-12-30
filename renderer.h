@@ -58,13 +58,43 @@ static void bar(Point p,Point q,float a,float b,Color color,int glossy){
     }
 }
 static void line(Point p,Point q,float width,Color color){bar(p,q,width,width,color,0);}
+// A single tapered curve for the whole limb. Pick the nearest section before
+// shading so the elbow and knee do not have a seam between two end caps.
 static void limb(Point rootp,Point joint,Point tip,float radius,Color color,Color led){
-    bar(rootp,joint,radius,radius*.79f,color,1);
-    bar(joint,tip,radius*.8f,radius*.42f,color,1);
-    Point cuff=between(joint,tip,.61f);
-    float a=atan2f(tip.y-joint.y,tip.x-joint.x);
-    float u=-sinf(a)*radius*.45f,v=cosf(a)*radius*.45f;
-    line(offset(cuff,u,v),offset(cuff,-u,-v),.65f,led);
+    enum { N=5 };
+    Point path[N+1],delta[N];
+    float inv[N],lo=rootp.x,hi=lo,up=rootp.y,down=up;
+    for(int k=0;k<=N;k++){
+        float t=(float)k/N;
+        Point p=between(between(rootp,joint,t),between(joint,tip,t),t);
+        path[k]=p;
+        lo=fminf(lo,p.x);hi=fmaxf(hi,p.x);up=fminf(up,p.y);down=fmaxf(down,p.y);
+        if(k){
+            Point v=offset(p,-path[k-1].x,-path[k-1].y);
+            delta[k-1]=v;inv[k-1]=1/(.0001f+v.x*v.x+v.y*v.y);
+        }
+    }
+    int ax=ix(lo-radius),bx=ix(hi+radius),ay=iy(up-radius),by=iy(down+radius);
+    for(int j=ay;j<=by;j++)for(int i=ax;i<=bx;i++){
+        float best=radius*radius,u=0,v=0,t=0;
+        for(int k=0;k<N;k++){
+            float a=px(i)-path[k].x,b=py(j)-path[k].y;
+            Point d=delta[k];
+            float f=unit((a*d.x+b*d.y)*inv[k]);
+            a-=f*d.x;b-=f*d.y;
+            float dist=a*a+b*b;
+            if(dist<best){u=a;v=b;best=dist;t=(k+f)/N;}
+        }
+        float r=radius*(1-t*(.33f+.24f*t));
+        if(best>=r*r)continue;
+        float z=sqrtf(r*r-best)/r;
+        float l=.43f+.63f*z-.27f*u/r-.14f*v/r;
+        // Sweep the light ring around the surface rather than painting a line.
+        float band=fabsf(t-.80f+.045f*z);
+        Color c=band<.044f?shade(led,.78f+.26f*z):
+                shade(color,l*(band<.082f?.68f:1));
+        buffer[j][i]=c;
+    }
 }
 static void power_icon(Point p,float r,Color led){
     egg(p,r,r,0x122d3a,1);
@@ -77,28 +107,46 @@ static void power_icon(Point p,float r,Color led){
 static Point rotated(Point p,float u,float v,float c,float s){
     return offset(p,c*u-s*v,s*u+c*v);
 }
-static void eye(Point p,float width,float open,float tilt,float glance,float fear){
+static Color tint(Color a,Color b,float amount){
+    return rgb(mix(a>>16,b>>16,amount),mix((a>>8)&255,(b>>8)&255,amount),
+               mix(a&255,b&255,amount));
+}
+// Upper and lower lids travel over a fixed glossy eyeball. Highlights and
+// pupil stay round as the lids cover them.
+static void eye(Point p,float width,float open,float tilt,float glance,float fear,float joy){
     if(width<.7f)return;
-    Color dark=0x261b1b;
-    float r=width*(1+fear*.12f),h=(4.55f+fear*.8f)*open;
-    if(h<1.2f){
-        for(int k=-4;k<=4;k++){
-            float u=k*.25f;
-            egg(offset(p,u*r,1.1f*(1-u*u)+tilt*u*r),.93f,.65f,dark,0);
+    float r=width*(1+fear*.12f),h=4.7f+fear*.75f;
+    int ax=ix(p.x-r-3),bx=ix(p.x+r+3),ay=iy(p.y-h-3),by=iy(p.y+h+3);
+    float c=cosf(tilt),s=sinf(tilt);
+    for(int j=ay;j<=by;j++)for(int i=ax;i<=bx;i++){
+        float a=px(i)-p.x,b=py(j)-p.y,u=(c*a+s*b)/r,v=(-s*a+c*b)/h;
+        float d=u*u+v*v;
+        float curve=(.22f-.54f*joy)*(1-u*u);
+        float arc=sqrtf(unit(1-u*u));
+        float lid=mix(curve,-arc,open),lower=mix(curve,arc,open);
+        Color *dst=&buffer[j][i];
+        if(!*dst)continue;
+        if(d<2.2f)*dst=shade(*dst,1-.38f*open*ease((2.2f-d)*.85f));
+        if(fabsf(u)<1.03f && fabsf(v-lid)<.11f && (d<1.14f || open<.18f)){
+            *dst=0x37221e;continue;
         }
-        return;
+        if(d>1.06f || v<lid || v>lower)continue;
+        float z=sqrtf(unit(1-d));
+        float dist=(u-glance*.13f)*(u-glance*.13f)+v*v;
+        float rim=unit((dist-.4f)*2)*z;
+        float sky=unit(-v-.12f)*z;
+        Color iris=rgb(9+44*rim+58*sky,12+35*rim+70*sky,18+16*rim+80*sky);
+        if(d>.9f)iris=tint(iris,0x36211b,.66f);
+        float spec=(u+.30f)*(u+.30f)+(v+.41f)*(v+.41f);
+        float pin=(u-.36f)*(u-.36f)+(v+.18f)*(v+.18f);
+        iris=tint(iris,0xefffff,unit((.086f-spec)*24));
+        iris=tint(iris,0xffffff,unit((.022f-pin)*85));
+        if(v>.38f)iris=tint(iris,0x87dded,.36f*ease(1-fabsf(d-.65f)*6));
+        *dst=iris;
     }
-    egg(p,r+1.15f,h+1.1f,0xba8152,1);
-    egg(p,r+.4f,h+.4f,dark,0);
-    egg(p,r,h,0x35383b,1);
-    Point iris=offset(p,glance*.65f,0);
-    egg(iris,r*.88f,h*.92f,0x0b1017,1);
-    egg(offset(iris,-.24f*r,-.44f*h),r*.28f,h*.24f,0xfffcf2,0);
-    egg(offset(iris,.42f*r,-.14f*h),r*.13f,h*.12f,0xc5faff,0);
-    egg(offset(iris,.13f*r,.65f*h),r*.38f,h*.11f,0x4b5353,0);
 }
 static void face(Point skull,float yaw,float roll,float pitch,float blink,float smile,
-                 float fear,float antenna,Color led){
+                 float fear,float antenna,Color led,float blush,float wink,float yawn){
     float c=cosf(roll),s=sinf(roll);
     Point top=rotated(skull,0,-16,c,s);
     Point bead=offset(top,4+antenna+roll*7,-12+fabsf(antenna)*.21f);
@@ -125,10 +173,22 @@ static void face(Point skull,float yaw,float roll,float pitch,float blink,float 
         float a=yaw+side*.47f;
         if(fabsf(a)>1.45f)continue;
         Point center=rotated(skull,21.6f*sinf(a),1.3f+pitch,c,s);
-        eye(center,4.65f*sqrtf(fmaxf(.08f,cosf(a)))*ease((1.45f-fabsf(a))/.24f),1-blink,roll,yaw,fear);
+        if(blush>.01f){
+            Point cheek=rotated(skull,22*sinf(a)+side*1.1f,7.3f+pitch,c,s);
+            for(int j=iy(cheek.y-3);j<=iy(cheek.y+3);j++)
+            for(int i=ix(cheek.x-5);i<=ix(cheek.x+5);i++){
+                float u=(px(i)-cheek.x)/5,v=(py(j)-cheek.y)/2.8f;
+                if(buffer[j][i])buffer[j][i]=tint(buffer[j][i],0xff7259,.66f*blush*unit(1-u*u-v*v));
+            }
+        }
+        float close=side==1?fmaxf(blink,wink):blink;
+        eye(center,4.65f*sqrtf(fmaxf(.08f,cosf(a)))*ease((1.45f-fabsf(a))/.24f),1-close,roll,yaw,fear,smile);
     }
     Point mouth=rotated(skull,23*sinf(yaw),5.5f+pitch,c,s);
-    if(fear>.25f){
+    if(yawn>.08f){
+        egg(mouth,2.6f*yawn,3.7f*yawn,0x472328,0);
+        egg(offset(mouth,0,1.75f*yawn),1.65f*yawn,1.25f*yawn,0xf48a86,0);
+    }else if(fear>.25f){
         egg(mouth,1.5f+fear,1+2.1f*fear,0x45222a,0);
         egg(offset(mouth,0,1.25f*fear),1.25f,.85f*fear,0xf78281,0);
     }else for(int k=-5;k<=5;k++){
@@ -136,5 +196,6 @@ static void face(Point skull,float yaw,float roll,float pitch,float blink,float 
         egg(rotated(mouth,u*3.1f*cosf(yaw),(.95f-2.35f*smile)*(u*u-.5f),c,s),.56f,.56f,0x49291a,0);
     }
     float badge=yaw+.86f;
-    if(badge<1.35f)power_icon(rotated(skull,21*sinf(badge),-7,c,s),2.95f,led);
+    float visible=ease((1.37f-badge)/.3f);
+    if(visible>.15f)power_icon(rotated(skull,22*sinf(badge),-8,c,s),2.95f*visible,led);
 }

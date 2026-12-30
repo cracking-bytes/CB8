@@ -21,12 +21,18 @@ static void planted(int state,int dir){
     speed=state==ROAM?51:170;
     direction=turn=dir;
     int stride=state==ROAM?32:40;
-    float planted_x=0;
+    float planted_x=0,forepaw_x=0;
     for(int i=0;i<=stride/2;i++){
         gait=(float)i/stride;
         Pose p=target_pose(1000);
         float foot=p.feet[0].x+dir*i;
         if(!i)planted_x=foot;
+        if(state==PLAY){
+            float hand=p.hands[1].x+dir*i;
+            if(!i)forepaw_x=hand;
+            assert(fabsf(hand-forepaw_x)<.01f);
+            assert(fabsf(p.hands[1].y-90.5f)<.01f);
+        }
         assert(fabsf(foot-planted_x)<.01f);
         assert(fabsf(p.feet[0].y-90)<.01f);
     }
@@ -67,10 +73,18 @@ int main(void){
         assert(fabsf(shown.skull.y-old)<2.5f);
     }
     assert(shown.closed==1);
+    enter(PARK,2500,0);
+    for(int j=0;j<IDLE_SECONDS*25;j++){
+        frame(2500+40*j);
+        for(int k=0;k<2;k++){
+            Point h=shown.hands[k];
+            assert(buffer[iy(h.y)][ix(h.x)]);
+        }
+    }
     drag=moved=scared=1;
     for(int i=0;i<60;i++){
         drag_swing=sinf(i*.3f);
-        frame(2600+i*33);
+        frame(35000+i*33);
     }
     scared=0;
     drop(45,FALL);drop(84,FALL);drop(85,BOOST);drop(229,BOOST);
