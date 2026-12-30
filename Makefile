@@ -11,3 +11,11 @@ test: byte
 	node --test test.js
 	python3 smoke.py
 .PHONY: test
+
+.PHONY: export
+export: build/export
+	python3 tools/export.py
+	python3 tools/package.py
+build/export: tools/export.c fur.h renderer.h poses.h motion.h
+	mkdir -p build
+	$(CC) $(CFLAGS) -o $@ tools/export.c -lm

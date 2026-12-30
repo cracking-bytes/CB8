@@ -60,3 +60,13 @@ Run `make test` with Node, Python 3, Xvfb, xwininfo and libXtst. The C tests che
 ## Privacy
 
 The native host sends the remaining focus time to the extension. Tab matching and link history stay in the browser profile. No API key is needed. The manifest contains a public key to keep the extension ID stable. Keep personal settings in the ignored `focus.conf`.
+
+## Export the mascot
+
+Run `make export` with the usual build tools plus Python 3 and Pillow with animated WebP support. This runs without an X server. Open `dist/CB8/index.html` for the offline gallery. The exports stay local in the ignored `dist/` folder.
+
+- `CB8-complete.zip` includes the gallery, artwork, animation files, individual transparent frames and source.
+- `CB8-animations.zip` includes the gallery, PNG and JPG poses, GIF, APNG, WebP, sprite sheets and JSON offsets.
+- `CB8-source.zip` contains the project files needed to rebuild the app and regenerate the library.
+
+The sampler records representative input sequences for the live renderer. Each frame uses a fixed 80 × 140 canvas with room for the parachute. See the bundled format guide for placement and timing.
