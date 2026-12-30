@@ -96,12 +96,12 @@ static Pose target_pose(long t){
     p.closed=pulse((t-blink_at)*.001f,0,.168f,.074f);
     if(idle){
         p.roll+=.19f*gaze+.16f*wave-.19f*scratch;
-        p.smile=wave;p.closed=fmaxf(p.closed,stretch);
+        p.closed=fmaxf(p.closed,stretch);
         p.chest.x+=sway*.45f+gaze*1.5f;
         p.wink=wink;p.yawn=yawn;
         p.blush=fmaxf(love,fmaxf(shy,wink));
         p.closed=fmaxf(p.closed,fmaxf(yawn,shy));
-        p.smile=fmaxf(wave,fmaxf(dance,p.blush));
+        p.smile=mix(.85f,1.f,fmaxf(wave,fmaxf(dance,p.blush)));
         p.heart=pulse(cycle,14.6f,16.55f,.35f);
         p.heart_y=26-11*(cycle-14.6f);
         p.yaw*=1-fmaxf(love,fmaxf(shy,fmaxf(wink,dance)));

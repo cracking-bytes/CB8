@@ -58,6 +58,7 @@ int main(void){
     }
     enter(PARK,1000,0);last_frame=1000;blink_at=1300;
     place(360,ground());frame(1033);
+    assert(shown.smile>.4f && shown.smile<1);
     float closed=0;
     for(long t=1066;t<=2000;t+=33){
         float old=shown.yaw;
