@@ -8,6 +8,12 @@ static void frame(long t){
     animate(t);render(t);
     assert(x>=0 && x<=right && y>=0 && y<=bottom);
     assert(isfinite(shown.skull.x) && isfinite(shown.skull.y));
+    // The neck must keep a solid connection even as shoulders and head turn.
+    assert(hypotf(shown.skull.x-shown.chest.x,shown.skull.y-shown.chest.y)<19);
+    for(int j=0;j<=16;j++){
+        Point q=between(shown.chest,shown.skull,j/16.f);
+        for(int u=-5;u<=5;u++)assert(buffer[iy(q.y)][ix(q.x+u)]);
+    }
     assert(next>=t);
 }
 static void planted(int state,int dir){
@@ -61,6 +67,12 @@ int main(void){
         assert(fabsf(shown.skull.y-old)<2.5f);
     }
     assert(shown.closed==1);
+    drag=moved=scared=1;
+    for(int i=0;i<60;i++){
+        drag_swing=sinf(i*.3f);
+        frame(2600+i*33);
+    }
+    scared=0;
     drop(45,FALL);drop(84,FALL);drop(85,BOOST);drop(229,BOOST);
     drop(230,CHUTE);drop(500,CHUTE);
     puts("Foot contacts, smooth turns, blink, sleep and drop thresholds passed");

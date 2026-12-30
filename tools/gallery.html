@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CB8 · Motion library</title>
+<style>
+*{box-sizing:border-box}
+body{background:#10191e;color:#f8f5ef;font:15px system-ui;margin:0 auto;max-width:1260px;padding:3vw}
+h1{font-size:clamp(28px,4vw,46px);letter-spacing:-.045em;margin:0}h1 b{color:#62f1db}
+header,nav,footer{display:flex;align-items:center;flex-wrap:wrap;gap:12px}header{justify-content:space-between;margin-bottom:24px}
+main{display:grid;grid-template-columns:1fr minmax(275px,32%);gap:20px}
+section,aside{border:1px solid #34484e;border-radius:20px;background:#19282e;padding:16px;min-width:0}
+#stage{height:clamp(300px,47vh,540px);border-radius:12px;display:grid;place-items:center;background:#314651}
+#stage.light{background:#f3efe5}#stage.grid{background:repeating-conic-gradient(#d1d6d9 0 25%,#f6f6f6 0 50%) 0 /26px 26px}
+canvas{width:100%;height:100%;min-width:0;min-height:0}
+h2{font-size:22px;margin:16px 0 12px}small{color:#adc1ca;font-size:13px}
+a{color:#86efdd;text-underline-offset:4px}button,input,select{accent-color:#56e4cb;font:inherit}
+button,select,input[type=search]{background:#22393f;border:1px solid #435860;border-radius:9px;color:#f4f7fb;padding:8px 12px}
+button,select,input[type=range]{cursor:pointer}button:hover,button[aria-pressed=true]{background:#32575b;border-color:#5fe7d7}
+input[type=search]{width:100%;margin-bottom:10px}input[type=range]{flex:1;min-width:75px}
+#clips{overflow:auto;max-height:calc(47vh + 152px);display:grid;gap:6px;scrollbar-color:#486167 transparent}
+#clips button{display:flex;align-items:center;gap:10px;text-align:left;padding:4px 9px}
+#clips img{width:46px;height:50px;object-fit:contain}#clips small{margin-left:auto}
+#play{background:#64ead4;color:#102028;font-weight:650;min-width:82px}output{font-variant-numeric:tabular-nums}
+footer{margin-top:18px;padding-top:15px;border-top:1px solid #3e5158}
+@media(max-width:730px){main{grid-template-columns:1fr}#clips{max-height:38vh}section,aside{padding:10px}nav{gap:7px}}
+</style>
+<header><h1><b>CB8</b> Motion library</h1><nav>
+<a href="Artwork/CB8.png">Original PNG</a><a href="Artwork/CB8.jpg">JPG</a>
+<a href="Artwork/Turnaround.png">Turnaround</a><a href="README.txt">Format guide</a></nav></header>
+<main><section>
+<div id="stage"><canvas width="750" height="450" aria-label="Animation preview"></canvas></div>
+<h2 id="title"></h2>
+<nav><button id="play">Pause</button><input id="seek" aria-label="Frame" type="range" min="0" value="0">
+<output id="count"></output>
+<select id="speed" aria-label="Speed"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+<select id="color" aria-label="Background"><option value="">Slate</option><option value="light">Ivory</option><option value="grid">Checkerboard</option></select>
+</nav><footer id="links"></footer></section>
+<aside><input type="search" id="filter" placeholder="Find a motion…" aria-label="Filter motions"><div id="clips"></div></aside></main>
+<script>
+const items = __CB8_ITEMS__
+const el=id=>document.getElementById(id)
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
+const label=name=>name[0].toUpperCase()+name.slice(1).replaceAll('-',' ')
+let clip, sheet, frame=0, previous=0, playing=!matchMedia('(prefers-reduced-motion: reduce)').matches
+function draw(){
+  if(!sheet?.naturalWidth)return
+  const box=el('stage').getBoundingClientRect(), dpr=window.devicePixelRatio||1
+  const w=Math.round(box.width*dpr), h=Math.round(box.height*dpr)
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+  const [cw,ch]=clip.cell_2x_px, [x,y]=clip.in_place?[0,0]:clip.offsets_px[frame]
+  const [x0,y0,x1,y1]=clip.bounds
+  const k=Math.min(w/(x1-x0+16),h/(y1-y0+16))
+  ctx.clearRect(0,0,w,h)
+  ctx.drawImage(sheet,frame%clip.columns*cw,Math.floor(frame/clip.columns)*ch,cw,ch,
+    w/2+(x*2-(x0+x1)/2)*k,h/2+(y*2-(y0+y1)/2)*k,cw*k,ch*k)
+  el('seek').value=frame
+  el('count').textContent=(frame+1)+' / '+clip.count
+}
+function select(item){
+  clip=item;frame=playing?0:item.poster;previous=0
+  const [cw,ch]=item.cell_2x_px, p=item.in_place?[[0,0]]:item.offsets_px
+  const xs=p.map(v=>v[0]*2),ys=p.map(v=>v[1]*2)
+  item.bounds=[Math.min(...xs),Math.min(...ys)+(item.name.includes('parachute')||item.name==='catch'?0:88),Math.max(...xs)+cw,Math.max(...ys)+ch]
+  el('title').textContent=label(item.name)
+  el('seek').max=item.count-1
+  for(const button of el('clips').children)button.setAttribute('aria-pressed',button.dataset.name===item.name)
+  el('links').replaceChildren()
+  for(const [folder,ext,text] of [['Poses','png','PNG'],['Poses','jpg','JPG'],['GIF','gif','GIF'],['WebP','webp','WebP'],['APNG','png','APNG'],['Sheets','png','Sheet'],['Sheets-2x','png','Sheet 2×'],['Sheets','json','JSON']]){
+    const link=document.createElement('a')
+    link.href=folder+'/'+item.name+'.'+ext;link.textContent=text;link.download='';el('links').append(link)
+  }
+  sheet=new Image();sheet.onload=draw;sheet.src='Sheets-2x/'+item.name+'.png'
+}
+function play(on){playing=on;previous=0;el('play').textContent=playing?'Pause':'Play'}
+function tick(now){
+  if(playing&&sheet.naturalWidth){
+    const ms=clip.frame_ms/Number(el('speed').value)
+    if(!previous)previous=now
+    const advance=Math.floor((now-previous)/ms)
+    if(advance){frame=(frame+advance)%clip.count;previous+=advance*ms;draw()}
+  }
+  requestAnimationFrame(tick)
+}
+for(const item of items){
+  const button=document.createElement('button')
+  button.dataset.name=item.name
+  button.innerHTML='<img alt="" src="Poses/'+item.name+'.png">'+label(item.name)+'<small>'+item.count+' fr</small>'
+  button.onclick=()=>select(item);el('clips').append(button)
+}
+el('filter').oninput=e=>{
+  for(const b of el('clips').children)b.style.display=label(b.dataset.name).toLowerCase().includes(e.target.value.toLowerCase())?'':'none'
+}
+el('play').onclick=()=>play(!playing)
+el('seek').oninput=e=>{play(false);frame=Number(e.target.value);draw()}
+el('color').onchange=e=>el('stage').className=e.target.value
+window.onresize=draw
+play(playing);select(items.find(i=>i.name==='wave'));requestAnimationFrame(tick)
+</script></html>

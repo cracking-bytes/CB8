@@ -35,7 +35,7 @@ Select **Jetpack flight** for a powered arc across the desktop. Choose **Roam** 
 
 ## Animation
 
-The same joints drive walking, chasing, being held and landing. Stride phase follows distance traveled. The head, eyes and antenna move independently. The fur texture comes from the back view of the character sheet above.
+The same joints drive walking, chasing, being held and landing. Stride phase follows distance traveled. The head pivots from the upper chest after pose blending. The eyes and antenna move independently. The fur texture comes from the back view of the character sheet above.
 
 The renderer draws four samples per output pixel and uses alpha transparency on composited X11 desktops. It falls back to a shaped window on displays without a compositor. Active movement targets about 30 frames per second. Resting poses update less often. Steady walking reuses up to 32 frames for the current direction, about 1 MiB of X server pixmaps in addition to app memory.
 
@@ -68,5 +68,7 @@ Run `make export` with the usual build tools plus Python 3 and Pillow with anima
 - `CB8-complete.zip` includes the gallery, artwork, animation files, individual transparent frames and source.
 - `CB8-animations.zip` includes the gallery, PNG and JPG poses, GIF, APNG, WebP, sprite sheets and JSON offsets.
 - `CB8-source.zip` contains the project files needed to rebuild the app and regenerate the library.
+
+The offline gallery supports frame scrubbing, speed controls and three backgrounds. The 2× sheets, WebP and APNG clips use a higher-resolution fur texture during export only.
 
 The sampler records representative input sequences for the live renderer. Each frame uses a fixed 80 × 140 canvas with room for the parachute. See the bundled format guide for placement and timing.

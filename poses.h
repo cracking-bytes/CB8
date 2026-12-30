@@ -20,7 +20,7 @@ static void blend_pose(Pose *p,float f){
     if(f>=1)return;
 #define BLEND_POS(field) p->field=between(source.field,p->field,f)
 #define BLEND_VALUE(field) p->field=mix(source.field,p->field,f)
-    BLEND_POS(skull);BLEND_POS(hips);BLEND_POS(chest);
+    BLEND_POS(hips);BLEND_POS(chest);
     for(int k=0;k<2;k++){
         BLEND_POS(feet[k]);BLEND_POS(knees[k]);BLEND_POS(hands[k]);BLEND_POS(elbows[k]);
     }
@@ -65,7 +65,6 @@ static Pose target_pose(long t){
     Pose p={0};
     p.crouch=play;
     p.lean=turn*stride;
-    p.skull=pt(40+turn*(play?10:3.4f*walk),34+bob);
     p.hips=pt(40-(play?turn*18:0),70+lower*.65f-(play?13:0)-2*walk*bounce);
     p.chest=pt(40+turn*(play?7:2*walk),56+bob);
     p.yaw=idle?gaze:turn*(mode==ROAM?.76f:0);
@@ -76,22 +75,22 @@ static Pose target_pose(long t){
     if(idle){
         p.roll+=.19f*gaze+.16f*wave-.19f*scratch;
         p.smile=wave;p.closed=fmaxf(p.closed,stretch);
-        p.skull.x+=sway+gaze*1.7f;
+        p.chest.x+=sway*.45f+gaze*1.5f;
     }
     if(nap){
         p.roll=-.32f+.035f*breath;p.closed=1;p.zzz=1;
-        p.skull.x-=3;p.pitch=1.9f;
+        p.chest.x-=1.3f;p.pitch=1.9f;
     }
     if(play){
         p.pitch=-1.5f+1.8f*run;
         p.yaw=mix(gaze,turn*1.05f,run);
         p.roll+=.16f*(1-run)*sway;
-        p.skull.y+=2*(1-run)*breath;p.smile=.8f;
+        p.chest.y+=1.25f*(1-run)*breath;p.smile=.8f;
     }
     if(held || mode==FALL){
         p.fear=held?(scared?1:0):rescue?1:.36f;
         p.roll=drag_swing*.28f+p.fear*.13f*sinf(sec*17);
-        p.pitch=2.3f;p.hips.x+=drag_swing*9;p.skull.y-=2;
+        p.pitch=2.3f;p.hips.x+=drag_swing*9;p.chest.x+=drag_swing*2;
         if(p.fear>.5f)p.closed=0;
     }
     if(mode==CHUTE){p.roll=.14f*sinf(age*4);p.pitch=1;p.smile=.7f;}
@@ -177,10 +176,31 @@ static void rocket(Point engine,float age,float power){
     for(int k=-1;k<=1;k+=2)
         line(offset(engine,-4,k*5),offset(engine,4,k*5),.85f,0x58faff);
 }
+// Solve after blending. The pivot stays inside both the shoulder mass and
+// the fur, even partway through a roll, panic swing or four-paw transition.
+static void attach_head(Pose *p){
+    float reach=17.7f-.7f*p->zzz-1.1f*p->crouch;
+    float arc=10.f;
+    p->skull=offset(p->chest,arc*sinf(p->roll)+1.6f*p->yaw+2*p->lean*p->crouch,
+                    -reach+arc*(1-cosf(p->roll)));
+}
+static void chin_shadow(const Pose *p){
+    // Shade the existing shoulder surface only. No painted collar or halo.
+    float c=cosf(p->roll),s=sinf(p->roll);
+    for(int j=iy(p->chest.y-8);j<=iy(p->chest.y+10);j++)
+    for(int i=ix(p->chest.x-15);i<=ix(p->chest.x+15);i++){
+        if(!buffer[j][i])continue;
+        float u=px(i)-p->skull.x,v=py(j)-p->skull.y;
+        float a=(c*u+s*v)/26,b=(-s*u+c*v)/21;
+        float f=ease((a*a+b*b-.93f)*1.6f);
+        buffer[j][i]=shade(buffer[j][i],.56f+.44f*f);
+    }
+}
 static void render(long t){
     float age=(t-action_at)*.001f;
     Pose p=target_pose(t);
     if(blend_ms)blend_pose(&p,ease((float)(t-transition)/blend_ms));
+    attach_head(&p);
     shown=p;has_pose=1;
     memset(buffer,0,sizeof buffer);
     Color led=deadline?0xc5a5ff:p.fear>.6f?0xff7356:mode==REST?0x779696:
@@ -192,14 +212,15 @@ static void render(long t){
         float side=k?1:-1;
         Color material=n?0x216970:0x17515a;
         if(n){
-            bar(p.chest,p.hips,9,12,0x226970,1);
+            bar(p.chest,p.hips,10.1f,12,0x226970,1);
             if(p.crouch<.68f)
-                power_icon(offset(p.chest,6*p.lean,7),3.5f,led);
+                power_icon(offset(p.chest,5*p.lean,8.7f),3.5f,led);
         }
         rocket(offset(p.hips,side*15,-5),age,p.flame);
         limb(offset(p.hips,side*5,4),p.knees[k],p.feet[k],5.9f,material,led);
         limb(offset(p.chest,side*7,3),p.elbows[k],p.hands[k],4.75f,material,led);
     }
+    chin_shadow(&p);
     float flex=antenna;
     if(mode==ROAM)flex=mix(flex,turn*2.2f+1.5f*sinf(2*PI*gait-.8f),unit(speed/50));
     face(p.skull,p.yaw,p.roll,p.pitch,p.closed,p.smile,p.fear,flex,led);

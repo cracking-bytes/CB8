@@ -13,6 +13,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / 'dist'
 SIZE = (80, 140)
+HD = (160, 280)
 MS = 40
 # Clip name, number of frames, representative frame for the pose library.
 CLIPS = [
@@ -44,7 +45,7 @@ def sample(name, count):
     for _ in range(count):
         x, y = map(int, data.readline().split())
         positions.append((x, y))
-        frames.append(Image.frombytes('RGBA', SIZE, data.read(4 * SIZE[0] * SIZE[1])))
+        frames.append(Image.frombytes('RGBA', HD, data.read(4 * HD[0] * HD[1])))
     if data.read():
         raise ValueError('Extra frame data in ' + name)
     return frames, positions
@@ -52,29 +53,33 @@ def sample(name, count):
 
 def encode(root, spec):
     name, count, poster = spec
-    frames, positions = sample(name, count)
+    hd, positions = sample(name, count)
+    frames = [im.resize(SIZE, Image.Resampling.BOX) for im in hd]
     folder = root / 'Frames' / name
     folder.mkdir()
     columns = min(count, 10)
     sheet = Image.new('RGBA', (SIZE[0]*columns, SIZE[1]*((count+columns-1)//columns)))
+    hd_sheet = Image.new('RGBA', (sheet.width*2, sheet.height*2))
     for i, image in enumerate(frames):
         if not image.getbbox():
             raise ValueError(f'{name} frame {i} is empty')
         image.save(folder / f'{i:03}.png', compress_level=3)
         sheet.paste(image, (SIZE[0]*(i % columns), SIZE[1]*(i // columns)))
-    sheet.save(root / 'Sheets' / (name+'.png'))
-    save_pair(frames[poster].crop((0, 0 if 'parachute' in name else 44, 80, 140)),
+        hd_sheet.paste(hd[i], (HD[0]*(i % columns), HD[1]*(i // columns)))
+    sheet.save(root / 'Sheets' / (name+'.png'), compress_level=2)
+    hd_sheet.save(root / 'Sheets-2x' / (name+'.png'), compress_level=2)
+    save_pair(hd[poster].crop((0, 0 if 'parachute' in name else 88, 160, 280)),
               root / 'Poses', name)
 
     # World-space previews include travel, except for reusable stride cycles.
     cycle = name.startswith(('walk-', 'run-', 'focus-walk-'))
-    coords = [(0, 0)]*count if cycle else positions
-    bounds = [(x+l, y+t, x+r, y+b) for (x,y), im in zip(coords,frames)
+    coords = [(0, 0)]*count if cycle else [(x*2,y*2) for x,y in positions]
+    bounds = [(x+l, y+t, x+r, y+b) for (x,y), im in zip(coords,hd)
               for l,t,r,b in [im.getbbox()]]
     left, top = min(p[0] for p in bounds)-7, min(p[1] for p in bounds)-7
     width, height = max(p[2] for p in bounds)+7-left, max(p[3] for p in bounds)+7-top
     stage = []
-    for (x,y), im in zip(coords,frames):
+    for (x,y), im in zip(coords,hd):
         canvas = Image.new('RGBA', (width,height))
         canvas.paste(im,(x-left,y-top))
         stage.append(canvas)
@@ -84,6 +89,7 @@ def encode(root, spec):
     stage[0].save(root / 'APNG' / (name+'.png'), compress_level=3, **options)
     gifs = []
     for im in stage:
+        im=im.resize((im.width//2, im.height//2),Image.Resampling.BOX)
         pal = im.convert('RGB').quantize(colors=255, dither=Image.Dither.NONE)
         pal.paste(255, mask=im.getchannel('A').point(lambda a: 255 if a<115 else 0))
         gifs.append(pal)
@@ -91,7 +97,7 @@ def encode(root, spec):
                  duration=MS, loop=0, disposal=2, transparency=255, optimize=False)
     x0,y0=positions[0]
     item = dict(name=name, count=count, frame_ms=MS, columns=columns,
-                cell_px=SIZE, origin_px=[40,140], poster=poster, in_place=cycle,
+                cell_px=SIZE, cell_2x_px=HD, origin_px=[40,140], poster=poster, in_place=cycle,
                 offsets_px=[[x-x0,y-y0] for x,y in positions])
     (root / 'Sheets' / (name+'.json')).write_text(json.dumps(item,indent=2))
     print(name, count, flush=True)
@@ -99,31 +105,12 @@ def encode(root, spec):
 
 
 def gallery(root, items):
-    cards = []
-    for item in items:
-        name = item['name']
-        links = ' '.join(f'<a href="{d}/{name}.{e}">{d}</a>' for d,e in
-                         [('GIF','gif'),('WebP','webp'),('APNG','png'),('Sheets','png')])
-        cards.append(f'<article><div><img alt="{name}" src="WebP/{name}.webp"></div>'
-                     f'<h2>{name.replace("-"," ").capitalize()}</h2>'
-                     f'<small>{item["count"]} frames</small><p>{links}</p></article>')
-    (root / 'index.html').write_text('''<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>CB8 motion library</title>
-<style>
-*{box-sizing:border-box}body{background:#10191e;color:#f7f4ec;font:16px system-ui;max-width:1300px;margin:auto;padding:4vw}
-h1{font-size:clamp(30px,5vw,60px);letter-spacing:-.05em;margin:0 0 .3em}
-main{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));margin-top:28px}
-article{background:#1b2b32;border-radius:15px;padding:16px}div{height:195px;display:grid;place-items:center;background:#2b414b;border-radius:10px}
-img{max-width:100%;max-height:190px}h2{font-size:19px;margin:16px 0 2px}small{color:#b5c6cc}
-a{color:#76ece1}p{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;margin-bottom:0}
-</style><h1>CB8 motion library</h1>
-<a href="Artwork/CB8.png">Full-size PNG</a> · <a href="Artwork/CB8.jpg">JPG</a> ·
-<a href="Artwork/Turnaround.png">Turnaround</a> · <a href="README.txt">Format guide</a>
-<main>''' + ''.join(cards) + '</main></html>')
+    template=(ROOT/'tools/gallery.html').read_text()
+    (root/'index.html').write_text(template.replace('__CB8_ITEMS__',json.dumps(items)))
 
 
 def build(root):
-    for d in ('Frames','Artwork','Poses','Sheets','GIF','WebP','APNG'):
+    for d in ('Frames','Artwork','Poses','Sheets','Sheets-2x','GIF','WebP','APNG'):
         (root / d).mkdir()
     for stem, name in [('byte-full','CB8'), ('byte-turnaround','Turnaround'),
                        ('byte-full-96','CB8-desktop')]:
@@ -141,11 +128,13 @@ Open index.html in a modern browser for the offline gallery.
 
 Artwork    Full-resolution design, character turnaround and original desktop icon.
 Poses      A still PNG and a light-background JPG for every clip.
-WebP       Lossless animations with alpha. Best for the web.
-APNG       Animated PNGs with alpha. Some viewers only show the first frame.
+WebP       2× lossless animations with alpha. Best for the web.
+APNG       2× animated PNGs with alpha. Some viewers only show the first frame.
 GIF        Looping previews with binary transparency.
 Frames     Transparent 80 × 140 PNGs on the same grid, numbered from 000.
-Sheets     PNG sprite sheets and JSON timing, layout and motion data.
+Sheets     Native PNG sprite sheets and JSON timing, layout and motion data.
+Sheets-2x  Double-resolution sheets rendered from the detailed fur texture.
+           Each cell is 160 × 280. Multiply the origin and offsets by two.
 
 Read each sheet left to right, top to bottom, up to the count in its JSON.
 Each cell includes 44 pixels above the usual 80 × 96 sprite for the parachute.

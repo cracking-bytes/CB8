@@ -1,6 +1,7 @@
 // Offline sampler of the desktop rig. One process per action keeps its initial
 // conditions independent of the previous action, including the gait clock.
 #include <stdio.h>
+#define CB8_EXPORT
 #include "../motion.h"
 
 static const char *clip;
@@ -8,17 +9,26 @@ static int is(const char *name){return !strcmp(clip,name);}
 static int group(const char *name){return !strncmp(clip,name,strlen(name));}
 
 static void output(void){
-    // Keep the native pixel grid, with straight alpha for sprite importers.
-    unsigned char frame[H+EXTRA][W][4]={0};
-    for(int j=0;j<H+EXTRA;j++)for(int i=0;i<W;i++){
+    // Check the actual rendered pixels along a 10 px bridge between the
+    // shoulder line and the skull, including all tween frames.
+    for(int v=0;v<=16;v++){
+        Point q=between(shown.chest,shown.skull,v/16.f);
+        for(int u=-5;u<=5;u++)if(!buffer[iy(q.y)][ix(q.x+u)]){
+            fprintf(stderr,"Missing neck contact in %s\n",clip);
+            exit(2);
+        }
+    }
+    enum { STEP=SCALE/2 };
+    unsigned char frame[(H+EXTRA)*2][W*2][4]={0};
+    for(int j=0;j<(H+EXTRA)*2;j++)for(int i=0;i<W*2;i++){
         unsigned r=0,g=0,b=0,n=0;
-        for(int v=0;v<SCALE;v++)for(int u=0;u<SCALE;u++){
-            Color c=buffer[j*SCALE+v][i*SCALE+u];
+        for(int v=0;v<STEP;v++)for(int u=0;u<STEP;u++){
+            Color c=buffer[j*STEP+v][i*STEP+u];
             if(c){r+=c>>16;g+=(c>>8)&255;b+=c&255;n++;}
         }
         if(n){
             unsigned char *p=frame[j][i];
-            p[0]=r/n;p[1]=g/n;p[2]=b/n;p[3]=255*n/(SCALE*SCALE);
+            p[0]=r/n;p[1]=g/n;p[2]=b/n;p[3]=255*n/(STEP*STEP);
         }
     }
     printf("%d %d\n",x,y);
@@ -78,6 +88,17 @@ int main(int argc,char **argv){
             action_at=t;
             animate(t);
         }else animate(t);
+        // Match the joint targets at the seam, without cross-fading pixels.
+        // Leave one-shot actions and the distance-driven gait untouched.
+        if(is("look"))gaze=.96f*sinf(i*2*PI/count);
+        if(i>=count-9 && (is("idle") || is("focus-idle") || is("look") ||
+                          is("pickup") || is("swing") || is("scared") || is("fall") ||
+                          is("braking") || is("parachute") || is("sleep"))){
+            source=target_pose(t-40*count);
+            transition=start+count*40;blend_ms=-360;
+            float f=ease((count-i)/9.f);
+            antenna*=f;
+        }
         render(t);output();
     }
     return fflush(stdout)!=0;

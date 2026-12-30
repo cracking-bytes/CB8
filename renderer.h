@@ -2,14 +2,23 @@
 // of headroom for the parachute. Resolve four samples per output pixel.
 #include <math.h>
 #define PI 3.14159265f
-enum { EXTRA=44, SCALE=2, PW=W*SCALE, PH=(H+EXTRA)*SCALE };
+#ifdef CB8_EXPORT
+enum { SCALE=4, TEXTURE=3 };
+#else
+enum { SCALE=2, TEXTURE=1 };
+#endif
+enum { EXTRA=44, PW=W*SCALE, PH=(H+EXTRA)*SCALE };
 typedef struct { float x,y; } Point;
 typedef unsigned Color;
 static Color buffer[PH][PW];
 static const unsigned char fur[]={
+#ifdef CB8_EXPORT
+#include "build/fur-hd.h"
+#else
 #include "fur.h"
+#endif
 };
-_Static_assert(sizeof fur == 128*108*3,"unexpected fur texture size");
+_Static_assert(sizeof fur == 128*108*3*TEXTURE*TEXTURE,"unexpected fur texture size");
 static float clamp(float a,float lo,float hi){return a<lo?lo:a>hi?hi:a;}
 static float unit(float a){return clamp(a,0,1);}
 static float ease(float a){a=unit(a);return a*a*(3-2*a);}
@@ -107,7 +116,7 @@ static void face(Point skull,float yaw,float roll,float pitch,float blink,float 
         float u=px(i)-skull.x,v=py(j)-skull.y;
         float a=(c*u+s*v)*2.16f+64,b=(-s*u+c*v)*2.16f+54;
         if(a<0||a>=128||b<0||b>=108)continue;
-        const unsigned char *tex=fur+3*((int)b*128+(int)a);
+        const unsigned char *tex=fur+3*((int)(b*TEXTURE)*128*TEXTURE+(int)(a*TEXTURE));
         if(tex[0]<127 || tex[0]<tex[2]+10)continue;
         float light=1.035f-.004f*u-.003f*v;
         buffer[j][i]=rgb(tex[0]*light,tex[1]*light,tex[2]*light);

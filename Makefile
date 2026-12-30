@@ -16,6 +16,9 @@ test: byte
 export: build/export
 	python3 tools/export.py
 	python3 tools/package.py
-build/export: tools/export.c fur.h renderer.h poses.h motion.h
+build/fur-hd.h: assets/byte-turnaround.png
+	mkdir -p build
+	convert $< -crop 400x330+914+119 +repage -resize 384x324! -depth 8 rgb:- | xxd -i > $@
+build/export: tools/export.c build/fur-hd.h renderer.h poses.h motion.h
 	mkdir -p build
 	$(CC) $(CFLAGS) -o $@ tools/export.c -lm

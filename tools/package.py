@@ -11,7 +11,7 @@ assets/byte-full.png assets/byte-full-96.png assets/byte-turnaround.png
 focus.example smoke.py test_motion.c test.js install-bridge.py
 extension/manifest.json extension/worker.js extension/popup.html
 extension/popup.js extension/rules.js tools/export.c tools/export.py
-tools/package.py .gitignore'''.split()
+tools/package.py tools/gallery.html .gitignore'''.split()
 
 
 def verify():
@@ -23,6 +23,10 @@ def verify():
         data = json.loads((LIB/'Sheets'/f'{name}.json').read_text())
         assert data['count']==count and len(data['offsets_px'])==count
         columns=data['columns']
+        hd_path=f'Sheets-2x/{name}.png'
+        hd=Image.open(LIB/hd_path)
+        assert hd.size==(2*sheet.width,2*sheet.height)
+        files.append(hd_path)
         for i in range(count):
             w,h=SIZE
             x,y=(i%columns)*w,(i//columns)*h
@@ -30,6 +34,8 @@ def verify():
             with Image.open(LIB/path) as frame:
                 assert frame.size==SIZE and frame.mode=='RGBA'
                 assert sheet.crop((x,y,x+w,y+h)).tobytes()==frame.tobytes(), path
+                crop=hd.crop((x*2,y*2,2*(x+w),2*(y+h)))
+                assert crop.resize(SIZE,Image.Resampling.BOX).tobytes()==frame.tobytes(), hd_path
             files.append(path)
         for kind,ext in [('WebP','webp'),('GIF','gif'),('APNG','png')]:
             path=f'{kind}/{name}.{ext}'
